@@ -2392,9 +2392,64 @@ async function embedGame(game, warnings) {
 	return images + clips;
 }
 
+function publicHost(req) {
+	const forwarded = String(req.headers['x-forwarded-host'] || '')
+		.split(',')[0].trim();
+	const host = forwarded || String(req.headers.host || '').trim();
+	const name = host.split(':')[0];
+	if (!name || name === 'localhost' || /^[0-9.]+$/.test(name))
+		return 'connect.raguenaud.org';
+	return name;
+}
+
 function playUrl(req, slug) {
-	const host = req.headers.host || 'connect.raguenaud.org';
-	return 'https://' + host + '/?game=' + entryFor(slug);
+	return 'https://' + publicHost(req) + '/?game=' + entryFor(slug);
+}
+
+// What the API is, for an agent that has found the address and nothing else.
+const API_DOC = {
+	service: 'pi-connect publishing API',
+	site: 'https://connect.raguenaud.org/',
+	auth: "the site's own password, as Basic auth: curl -u connect:<password>",
+	endpoints: {
+		'GET /api': 'this',
+		'GET /api/games': 'the published games, and any files the index does not list',
+		'GET /api/games/<slug>': 'one game, exactly as the site holds it',
+		'POST /api/games': 'publish a game',
+		'DELETE /api/games/<slug>': 'remove one'
+	},
+	post: {
+		body: 'either {name, slug, description, skill, replace, embed, game}, or the ' +
+			'game spec on its own with name, slug, desc and skill in the query string',
+		name: 'what the launcher calls it (defaults to the slug)',
+		slug: 'the file name: lowercase letters, digits and dashes',
+		skill: 'easy, standard or hard — sets meta.skill without editing the spec',
+		replace: 'true to overwrite a game of the same slug (default false: 409)',
+		embed: 'true (the default) pulls remote pictures and music into the game ' +
+			'file, so it stands alone; false leaves the URLs',
+		answer: '201 with the slug, the play link and what it made of the game'
+	},
+	refuses: [
+		'a wall that is not four groups of four tiles',
+		'a sequence whose solution is its theme rather than its own fourth clue',
+		'a vowel category that is not exactly four words',
+		'a game with no rounds, or one the app cannot read',
+		'a slug that would climb out of the games directory'
+	],
+	notes: [
+		'the relay builds the game with the same modules the browser plays with, ' +
+			'so a game it accepts is one the household can play',
+		'it inlines media at the size it arrives: a heavy game says so in the reply',
+		'no resizing or transcoding happens here (no sharp, no ffmpeg) — for a game ' +
+			'with pictures, tools/publish-game.sh makes a lighter file'
+	]
+};
+
+function apiDoc(req, res) {
+	sendJson(res, 200, Object.assign({}, API_DOC, {
+		dir: GAMES_DIR,
+		games: readIndex().length
+	}));
 }
 
 function listGames(req, res) {
@@ -2418,8 +2473,8 @@ function listGames(req, res) {
 				bytes = null;
 			}
 			return { slug, name: item.name, description: item.description, bytes,
-				file: item.file, play: 'https://' + (req.headers.host ||
-					'connect.raguenaud.org') + '/?game=' + item.file };
+				file: item.file,
+				play: 'https://' + publicHost(req) + '/?game=' + item.file };
 		}),
 		orphans,
 		dir: GAMES_DIR
@@ -2530,7 +2585,7 @@ async function publishGame(req, res, url) {
 		slug, name: name || slug, description,
 		file: entryFor(slug), bytes, games: items.length,
 		play: playUrl(req, slug),
-		launcher: 'https://' + (req.headers.host || 'connect.raguenaud.org') + '/',
+		launcher: 'https://' + publicHost(req) + '/',
 		warnings: verdict.warnings
 	});
 }
@@ -2762,6 +2817,8 @@ const server = external_node_http_namespaceObject.createServer((req, res) => {
 		return sendJson(res, 200, { ok: true, rooms: ROOMS.size });
 	if (req.method === 'GET' && path === '/live/events')
 		return events(req, res, url.searchParams);
+	if (req.method === 'GET' && (path === '/api' || path === '/api/'))
+		return apiDoc(req, res);
 	if (path === '/api/games' || path.startsWith('/api/games/')) {
 		const slug = decodeURIComponent(path.slice('/api/games/'.length));
 		if (req.method === 'GET' && !slug)

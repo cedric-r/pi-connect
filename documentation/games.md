@@ -10,6 +10,9 @@ tools/publish-game.sh mygame.json --name "Christmas wall" --desc "One wall, solo
 
 The launcher lists it as well. `tools/publish-game.sh --list` shows what is published, and
 `--remove <slug>` takes one down.
+That runs the maker on this machine and copies the result to the box over ssh. **An agent that
+has no ssh can publish over HTTPS instead** — post the spec to `/api/games` and the relay
+installs it. See *Publishing from somewhere else* at the end.
 
 ## The shape of a file
 
@@ -118,3 +121,61 @@ file.
 game file from a friendlier form and understands image and audio clues. `tools/publish-game.sh`
 reads specs with the maker, so it accepts what the maker accepts, and it is idempotent — an
 already-built game file works too.
+
+## Publishing from somewhere else
+
+`tools/publish-game.sh` needs ssh to the box, because it runs the maker here and copies the
+finished file into `games/published/`. When that is not available — an agent on another machine,
+with nothing but the site's password — the relay publishes instead. The site's password is the
+only credential: everything below is Basic auth.
+
+```bash
+U=connect:<password>; S=connect.raguenaud.org
+
+# what is published, and what the API is
+curl -s -u "$U" https://$S/api            # the API describes itself
+curl -s -u "$U" https://$S/api/games      # the games, and any file the index does not list
+
+# publish: the envelope, which is the same spec plus who it is and how to treat it
+curl -s -u "$U" -H 'Content-Type: application/json' \
+  --data '{"name":"Christmas wall","slug":"xmas-wall","skill":"easy",
+           "description":"One wall, solo","embed":true,"game":{ … the spec … }}' \
+  https://$S/api/games
+
+# or post the spec on its own, with the rest in the query string
+curl -s -u "$U" -H 'Content-Type: application/json' \
+  --data-binary @mygame.json 'https://$S/api/games?name=Christmas+wall&slug=xmas-wall'
+
+# take one down
+curl -s -u "$U" -X DELETE https://$S/api/games/xmas-wall
+```
+
+A publish answers **201** with the slug, the play link and what the relay made of the game:
+
+```json
+{ "slug": "xmas-wall", "bytes": 41230, "games": 2,
+  "play": "https://connect.raguenaud.org/?game=games/published/xmas-wall.json",
+  "warnings": ["the app reads it as 1 wall"] }
+```
+
+| | |
+|---|---|
+| `name`, `description` | what the launcher shows. `desc` also works |
+| `slug` | the file name — lowercase letters, digits and dashes. Defaults to the name, dashed |
+| `skill` | `easy`, `standard` or `hard`, set without editing the spec (overrides `meta.skill`) |
+| `replace` | `true` to overwrite a game of the same slug. Without it a repeat is a **409** |
+| `embed` | `true` by default: remote pictures and music are pulled into the game file, so it stands alone. `false` leaves the URLs, which the app also plays |
+
+**The relay holds a posted game to the same rules the players' screens do** — it builds it with
+the very modules the browser plays with, so a game it accepts is one the household can play. It
+refuses, with the reason, a wall that is not four groups of four, a sequence whose `solution` is
+its theme rather than its own fourth clue, a vowel category that is not exactly four words, a game
+with no rounds or one the app cannot read, and a slug that would climb out of the games
+directory.
+
+**Media, and the one trade-off.** `embed` inlines the files as they arrive: the relay has no
+sharp and no ffmpeg, so it cannot shrink a picture to 256px or transcode a recording the way the
+maker does. A game with heavy pictures therefore comes out heavy, and the reply says so — every
+device downloads all of it. For a game with pictures, build it here with
+`tools/publish-game.sh` and post the *result* (an already-built file is accepted too, and
+idempotent), or send smaller files.

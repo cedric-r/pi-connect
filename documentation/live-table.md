@@ -78,3 +78,13 @@ who played it, the turn it left behind and the scores.
 
 `LIVE_PORT` moves the relay off 8130 — which is how the local test scripts run several tables at
 once.
+
+## The same service publishes games
+
+The relay has a second job. `tools/publish-game.sh` publishes over ssh, which is fine from this
+machine and no use to an agent that has no ssh; so the relay also answers `/api/games`, behind the
+site's own password, and writes what it is given into `games/published/`. It can do that because
+`www-data` is in the `webdeploy` group, which owns that directory.
+
+It is the same process, the same bundle and the same deploy. The whole API is described in
+`games.md`, and it describes itself at `GET /api`.
