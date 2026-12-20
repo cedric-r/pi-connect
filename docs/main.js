@@ -2162,6 +2162,17 @@ class GameState {
 			turn: { $set: (this.turn + 1) % 2 }
 		});
 	}
+	// The Turn button. A live puzzle hands the next go to the other team; a
+	// puzzle that has already been answered hands over at the chooser instead,
+	// so the team coming on sees the list with the played ones greyed out. The
+	// answer itself has already settled whose turn the next puzzle is.
+	getTurn() {
+		if (this.isRevealed &&
+				this.substage != GameState.SUBSTAGE_CHOOSE &&
+				this.stage != GameState.STAGE_WALL)
+			return this.getBack();
+		return this.getChangeTurn();
+	}
 	getResetMicro(timeout) {
 		return immutability_helper_default()()(this, {
 			timer: { $set: new game_TimerUI(timeout) },
@@ -2409,9 +2420,10 @@ class GameState {
 		if (!this.isCorrectWrongEnabled())
 			return this;
 		if (this.isConnectionsTypeStage()) {
-			const changeTurn = this.substage == GameState.SUBSTAGE_MAIN;
+			// However the puzzle ended, the other team starts the next one —
+			// including when this was a passed puzzle answered second.
 			return immutability_helper_default()()(
-				(changeTurn ? this.getChangeTurn() : this)
+				this.getChangeTurn()
 				.getStopTimer()
 				.getIncScore(this.turn,
 					game_Mechanics.IndexToPoints(this.clueIndex),
@@ -2453,7 +2465,7 @@ class GameState {
 				});
 			}
 			if (this.substage == GameState.SUBSTAGE_SECONDARY)
-				return immutability_helper_default()()(this.getStopTimer(), {
+				return immutability_helper_default()()(this.getChangeTurn().getStopTimer(), {
 					clueIndex: { $set: 3 },
 					isRevealed: { $set: true }
 				});
@@ -3493,7 +3505,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       this.setState(function (state) {
         return immutability_helper_default()()(state, {
           game: {
-            $set: state.game.getChangeTurn()
+            $set: state.game.getTurn()
           }
         });
       });

@@ -616,7 +616,7 @@ class GameUI extends Component {
 	handleTurn(e) {
 		e.target.blur();
 		this.setState((state) => update(state, { game: { $set:
-			state.game.getChangeTurn()
+			state.game.getTurn()
 		}}));
 	}
 	handleReveal(e) {
