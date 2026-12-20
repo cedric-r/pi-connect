@@ -66,6 +66,12 @@ function applyLauncherSettings(raw, stages, teams, skill) {
 	return Object.assign({}, raw, { meta });
 }
 
+// Which question is on screen, so a typed answer and its verdict can be dropped
+// when the question changes — and kept when the change was the check itself.
+function questionIdentity(game) {
+	return `${game.stage}:${game.puzzleIndex}:${game.clueIndex}:${game.substage}`;
+}
+
 class GameUI extends Component {
 	constructor(props) {
 		super(props);
@@ -84,6 +90,9 @@ class GameUI extends Component {
 			teamChoice: 2,
 			skillChoice: null,      // null = whatever the game file asks for
 			urlInput: '',
+			// the answer box (connections, sequences and vowels)
+			answerText: '',
+			answerVerdict: null,
 		};
 
 		this.timerInput = React.createRef();
@@ -132,6 +141,9 @@ class GameUI extends Component {
 		this.handleStageToggle = this.handleStageToggle.bind(this);
 		this.handleTeamChoice = this.handleTeamChoice.bind(this);
 		this.handleSkillChoice = this.handleSkillChoice.bind(this);
+		this.handleAnswerChange = this.handleAnswerChange.bind(this);
+		this.handleAnswerKeyDown = this.handleAnswerKeyDown.bind(this);
+		this.handleAnswerCheck = this.handleAnswerCheck.bind(this);
 		this.handleUrlChange = this.handleUrlChange.bind(this);
 		this.handleUrlLoad = this.handleUrlLoad.bind(this);
 		this.handleFileLoad = this.handleFileLoad.bind(this);
@@ -149,6 +161,24 @@ class GameUI extends Component {
 		window.cancelAnimationFrame(this.onFrameId);
 		window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
 		window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
+	}
+
+	componentDidUpdate(prevProps, prevState) {
+		const before = prevState.game;
+		const after = this.state.game;
+		if (!before || !after)
+			return;
+		const movedOn = before.stage != after.stage ||
+			before.puzzleIndex != after.puzzleIndex ||
+			before.clueIndex != after.clueIndex ||
+			before.substage != after.substage;
+		if (!movedOn)
+			return;
+		const verdict = this.state.answerVerdict;
+		if (verdict && verdict.for == questionIdentity(after))
+			return;
+		if (this.state.answerText !== '' || verdict !== null)
+			this.setState({ answerText: '', answerVerdict: null });
 	}
 
 	// ---------------------------------------------------------------- launcher
@@ -264,6 +294,50 @@ class GameUI extends Component {
 	handleSkillChoice(e) {
 		const value = e.target.value;
 		this.setState({ skillChoice: value === '' ? null : value });
+	}
+
+	// --------------------------------------------------------- the answer box
+
+	handleAnswerChange(e) {
+		this.setState({ answerText: e.target.value, answerVerdict: null });
+	}
+
+	handleAnswerKeyDown(e) {
+		if (e.key == 'Enter') {
+			e.preventDefault();
+			this.handleAnswerCheck(e);
+		}
+	}
+
+	// Grade what was typed and do what the host's tick or cross would have done:
+	// award the points if the answer is acceptable, otherwise pass the puzzle to
+	// the other team (head to head) or reveal it (one team).
+	handleAnswerCheck(e) {
+		if (e && e.preventDefault)
+			e.preventDefault();
+		const game = this.state.game;
+		if (!game.isAnswerBoxEnabled())
+			return;
+		const given = this.state.answerText;
+		const ok = GameState.IsAnswerAcceptable(given, game.getCurrentAnswers());
+		// What the clue in front of them was worth — read before marking, which
+		// jumps the clue index to the end of the puzzle.
+		const points = game.isConnectionsTypeStage() ?
+			Mechanics.IndexToPoints(game.clueIndex) : 1;
+		const twoTeams = game.getNumTeams() > 1;
+		const passes = twoTeams && (
+			game.substage == GameState.SUBSTAGE_MAIN ||
+			game.substage == GameState.SUBSTAGE_BUZZED);
+		const next = ok ? game.getCorrect() : game.getWrong();
+		const message =
+			ok ? `Correct — ${points} point${points == 1 ? '' : 's'}.`
+			: passes ? 'Not it — over to the other team.'
+			: 'Not it.';
+		this.setState({
+			game: next,
+			answerText: '',
+			answerVerdict: { ok, message, for: questionIdentity(next) }
+		});
 	}
 
 	handleUrlChange(e) {
@@ -807,6 +881,42 @@ class GameUI extends Component {
 				</button>
 			</div>
 		];
+		// The box goes once the puzzle is answered, but the verdict stays up so
+		// the team can see what they scored.
+		const answerBox = (!game.isAnswerBoxEnabled()) ? null : (
+			<React.Fragment>
+				<div className="col">
+					<input type="text" className="form-control"
+						placeholder="Type the answer, then press Enter or Check"
+						value={this.state.answerText}
+						onChange={this.handleAnswerChange}
+						onKeyDown={this.handleAnswerKeyDown}
+						autoComplete="off" autoCorrect="off" spellCheck={false} />
+				</div>
+				<div className="col-auto ml-2">
+					<button type="button" className="btn btn-md btn-primary"
+						onClick={this.handleAnswerCheck}>
+						Check
+					</button>
+				</div>
+			</React.Fragment>
+		);
+		const answerBar = (answerBox == null &&
+				this.state.answerVerdict == null) ? null : (
+			<div className="row no-gutters align-items-center mb-2">
+				{answerBox}
+				<div className="col-auto ml-3 text-left" style={{
+					minWidth: '170px'
+				}}>
+					{ (!this.state.answerVerdict) ? null : (
+						<span className={this.state.answerVerdict.ok ?
+							'text-success' : 'text-danger'}>
+							<b>{this.state.answerVerdict.message}</b>
+						</span>
+					) }
+				</div>
+			</div>
+		);
 		const modal = this.state.showConfig ? [
 			this.renderLauncher(),
 			<div key="backdrop" className="modal-backdrop" style={{
@@ -826,6 +936,7 @@ class GameUI extends Component {
 				{teamCards}
 			</div>
 			{panel}
+			{answerBar}
 			<footer className="">
 				<div className="btn-toolbar w-100">
 					<div className="btn-group mr-2">

@@ -123,6 +123,36 @@ class GameState {
 		return Object.assign({ name: this.getSkillName() },
 			SKILL_LEVELS[this.getSkillName()]);
 	}
+	// ---- typed answers ----------------------------------------------------
+	// Connections, Sequences and Vowels can be answered by typing as well as by
+	// the host's ear. The box is live exactly when the tick and cross are, and
+	// on those rounds only: a wall is clicked, not spelled.
+	isAnswerBoxEnabled() {
+		if (!this.isCorrectWrongEnabled())
+			return false;
+		return this.isConnectionsTypeStage() ||
+			this.stage == GameState.STAGE_VOWELS;
+	}
+	// What the player is being asked for, plus any extra spellings the game is
+	// willing to take (a puzzle may carry an "accepts" list).
+	getCurrentAnswers() {
+		if (this.isConnectionsTypeStage()) {
+			const list = (this.stage == GameState.STAGE_SEQUENCES) ?
+				this.game.sequences : this.game.connections;
+			const puzzle = list[this.puzzleIndex];
+			if (!puzzle)
+				return [];
+			return [puzzle.solution].concat(puzzle.accepts || []);
+		}
+		if (this.stage == GameState.STAGE_VOWELS) {
+			const category = this.game.vowels[this.puzzleIndex];
+			const item = category ? category.data[this.clueIndex] : null;
+			if (!item)
+				return [];
+			return [item.solution].concat(item.accepts || []);
+		}
+		return [];
+	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
 		return [
@@ -646,6 +676,59 @@ GameState.SUBSTAGE_BUZZED = 2;
 GameState.SUBSTAGE_CATEGORY = 3;
 GameState.SUBSTAGE_CHOOSE = 4;
 GameState.STAGE_ORDER = STAGE_ORDER;
+
+// Grading a typed answer. Case, accents, punctuation and spacing are ignored,
+// as is a leading "the"/"a"/"an"; an answer that contains the whole answer (or
+// is contained by it) counts when the two are close in length; and a typo or
+// two is forgiven on longer answers. The host's tick and cross still override
+// all of this.
+GameState.NormaliseAnswer = (value) => String(value == null ? '' : value)
+	.toLowerCase()
+	.normalize('NFD')
+	.replace(/[\u0300-\u036f]/g, '')
+	.replace(/&/g, ' and ')
+	.replace(/[^a-z0-9]+/g, ' ')
+	.trim()
+	.replace(/\s+/g, ' ');
+GameState.EditDistance = (a, b) => {
+	let prev = [];
+	for (let j = 0; j <= b.length; j++)
+		prev.push(j);
+	for (let i = 1; i <= a.length; i++) {
+		const curr = [i];
+		for (let j = 1; j <= b.length; j++) {
+			curr.push(Math.min(
+				prev[j] + 1,
+				curr[j - 1] + 1,
+				prev[j - 1] + ((a[i - 1] == b[j - 1]) ? 0 : 1)));
+		}
+		prev = curr;
+	}
+	return prev[b.length];
+};
+GameState.IsAnswerAcceptable = (given, solutions) => {
+	const list = Array.isArray(solutions) ? solutions : [solutions];
+	const g = GameState.NormaliseAnswer(given);
+	if (g == '')
+		return false;
+	const strip = (t) => t.replace(/^(a|an|the) /, '');
+	for (const raw of list) {
+		const s = GameState.NormaliseAnswer(raw);
+		if (s == '')
+			continue;
+		if (g == s || strip(g) == strip(s))
+			return true;
+		const shorter = Math.min(g.length, s.length);
+		const longer = Math.max(g.length, s.length);
+		if ((g.includes(s) || s.includes(g)) && shorter / longer >= 0.6)
+			return true;
+		const allowed = (s.length >= 12) ? 2 : (s.length >= 6) ? 1 : 0;
+		if (allowed > 0 && GameState.EditDistance(g, s) <= allowed)
+			return true;
+	}
+	return false;
+};
+
 GameState.SKILL_LEVELS = SKILL_LEVELS;
 GameState.SKILL_ORDER = ['easy', 'standard', 'hard'];
 GameState.DEFAULT_SKILL = DEFAULT_SKILL;

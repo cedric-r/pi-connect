@@ -22,6 +22,8 @@ export class ConnectionsData {
 	constructor(isSequence, jsonData) {
 		this.isSequence = isSequence;
 		this.solution = jsonData.solution;
+		// Extra spellings the host is happy to take from the answer box.
+		this.accepts = Array.isArray(jsonData.accepts) ? jsonData.accepts.slice(0) : [];
 		this.data = jsonData.data.map((innerJson) =>
 			new TileData(innerJson));
 	}
@@ -66,7 +68,8 @@ export class VowelsData {
 			if (!('clue' in data)) {
 				return {
 					clue: makeClue(data.solution),
-					solution: data.solution
+					solution: data.solution,
+					accepts: Array.isArray(data.accepts) ? data.accepts.slice(0) : []
 				};
 			}
 			return data;

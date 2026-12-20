@@ -1126,6 +1126,8 @@ class ConnectionsData {
 	constructor(isSequence, jsonData) {
 		this.isSequence = isSequence;
 		this.solution = jsonData.solution;
+		// Extra spellings the host is happy to take from the answer box.
+		this.accepts = Array.isArray(jsonData.accepts) ? jsonData.accepts.slice(0) : [];
 		this.data = jsonData.data.map((innerJson) =>
 			new TileData(innerJson));
 	}
@@ -1170,7 +1172,8 @@ class VowelsData {
 			if (!('clue' in data)) {
 				return {
 					clue: makeClue(data.solution),
-					solution: data.solution
+					solution: data.solution,
+					accepts: Array.isArray(data.accepts) ? data.accepts.slice(0) : []
 				};
 			}
 			return data;
@@ -1941,6 +1944,36 @@ class GameState {
 		return Object.assign({ name: this.getSkillName() },
 			SKILL_LEVELS[this.getSkillName()]);
 	}
+	// ---- typed answers ----------------------------------------------------
+	// Connections, Sequences and Vowels can be answered by typing as well as by
+	// the host's ear. The box is live exactly when the tick and cross are, and
+	// on those rounds only: a wall is clicked, not spelled.
+	isAnswerBoxEnabled() {
+		if (!this.isCorrectWrongEnabled())
+			return false;
+		return this.isConnectionsTypeStage() ||
+			this.stage == GameState.STAGE_VOWELS;
+	}
+	// What the player is being asked for, plus any extra spellings the game is
+	// willing to take (a puzzle may carry an "accepts" list).
+	getCurrentAnswers() {
+		if (this.isConnectionsTypeStage()) {
+			const list = (this.stage == GameState.STAGE_SEQUENCES) ?
+				this.game.sequences : this.game.connections;
+			const puzzle = list[this.puzzleIndex];
+			if (!puzzle)
+				return [];
+			return [puzzle.solution].concat(puzzle.accepts || []);
+		}
+		if (this.stage == GameState.STAGE_VOWELS) {
+			const category = this.game.vowels[this.puzzleIndex];
+			const item = category ? category.data[this.clueIndex] : null;
+			if (!item)
+				return [];
+			return [item.solution].concat(item.accepts || []);
+		}
+		return [];
+	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
 		return [
@@ -2464,6 +2497,59 @@ GameState.SUBSTAGE_BUZZED = 2;
 GameState.SUBSTAGE_CATEGORY = 3;
 GameState.SUBSTAGE_CHOOSE = 4;
 GameState.STAGE_ORDER = STAGE_ORDER;
+
+// Grading a typed answer. Case, accents, punctuation and spacing are ignored,
+// as is a leading "the"/"a"/"an"; an answer that contains the whole answer (or
+// is contained by it) counts when the two are close in length; and a typo or
+// two is forgiven on longer answers. The host's tick and cross still override
+// all of this.
+GameState.NormaliseAnswer = (value) => String(value == null ? '' : value)
+	.toLowerCase()
+	.normalize('NFD')
+	.replace(/[\u0300-\u036f]/g, '')
+	.replace(/&/g, ' and ')
+	.replace(/[^a-z0-9]+/g, ' ')
+	.trim()
+	.replace(/\s+/g, ' ');
+GameState.EditDistance = (a, b) => {
+	let prev = [];
+	for (let j = 0; j <= b.length; j++)
+		prev.push(j);
+	for (let i = 1; i <= a.length; i++) {
+		const curr = [i];
+		for (let j = 1; j <= b.length; j++) {
+			curr.push(Math.min(
+				prev[j] + 1,
+				curr[j - 1] + 1,
+				prev[j - 1] + ((a[i - 1] == b[j - 1]) ? 0 : 1)));
+		}
+		prev = curr;
+	}
+	return prev[b.length];
+};
+GameState.IsAnswerAcceptable = (given, solutions) => {
+	const list = Array.isArray(solutions) ? solutions : [solutions];
+	const g = GameState.NormaliseAnswer(given);
+	if (g == '')
+		return false;
+	const strip = (t) => t.replace(/^(a|an|the) /, '');
+	for (const raw of list) {
+		const s = GameState.NormaliseAnswer(raw);
+		if (s == '')
+			continue;
+		if (g == s || strip(g) == strip(s))
+			return true;
+		const shorter = Math.min(g.length, s.length);
+		const longer = Math.max(g.length, s.length);
+		if ((g.includes(s) || s.includes(g)) && shorter / longer >= 0.6)
+			return true;
+		const allowed = (s.length >= 12) ? 2 : (s.length >= 6) ? 1 : 0;
+		if (allowed > 0 && GameState.EditDistance(g, s) <= allowed)
+			return true;
+	}
+	return false;
+};
+
 GameState.SKILL_LEVELS = SKILL_LEVELS;
 GameState.SKILL_ORDER = ['easy', 'standard', 'hard'];
 GameState.DEFAULT_SKILL = DEFAULT_SKILL;
@@ -2612,6 +2698,12 @@ function applyLauncherSettings(raw, stages, teams, skill) {
     meta: meta
   });
 }
+
+// Which question is on screen, so a typed answer and its verdict can be dropped
+// when the question changes — and kept when the change was the check itself.
+function questionIdentity(game) {
+  return "".concat(game.stage, ":").concat(game.puzzleIndex, ":").concat(game.clueIndex, ":").concat(game.substage);
+}
 var GameUI = /*#__PURE__*/function (_Component) {
   function GameUI(props) {
     var _this;
@@ -2634,7 +2726,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
       teamChoice: 2,
       skillChoice: null,
       // null = whatever the game file asks for
-      urlInput: ''
+      urlInput: '',
+      // the answer box (connections, sequences and vowels)
+      answerText: '',
+      answerVerdict: null
     };
     _this.timerInput = /*#__PURE__*/(react_production_min_namespaceFn().createRef)();
     _this.teamNameChangeCallbacks = [];
@@ -2682,6 +2777,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleStageToggle = _this.handleStageToggle.bind(_this);
     _this.handleTeamChoice = _this.handleTeamChoice.bind(_this);
     _this.handleSkillChoice = _this.handleSkillChoice.bind(_this);
+    _this.handleAnswerChange = _this.handleAnswerChange.bind(_this);
+    _this.handleAnswerKeyDown = _this.handleAnswerKeyDown.bind(_this);
+    _this.handleAnswerCheck = _this.handleAnswerCheck.bind(_this);
     _this.handleUrlChange = _this.handleUrlChange.bind(_this);
     _this.handleUrlLoad = _this.handleUrlLoad.bind(_this);
     _this.handleFileLoad = _this.handleFileLoad.bind(_this);
@@ -2704,6 +2802,21 @@ var GameUI = /*#__PURE__*/function (_Component) {
       window.cancelAnimationFrame(this.onFrameId);
       window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
       window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
+    }
+  }, {
+    key: "componentDidUpdate",
+    value: function componentDidUpdate(prevProps, prevState) {
+      var before = prevState.game;
+      var after = this.state.game;
+      if (!before || !after) return;
+      var movedOn = before.stage != after.stage || before.puzzleIndex != after.puzzleIndex || before.clueIndex != after.clueIndex || before.substage != after.substage;
+      if (!movedOn) return;
+      var verdict = this.state.answerVerdict;
+      if (verdict && verdict["for"] == questionIdentity(after)) return;
+      if (this.state.answerText !== '' || verdict !== null) this.setState({
+        answerText: '',
+        answerVerdict: null
+      });
     }
 
     // ---------------------------------------------------------------- launcher
@@ -2850,6 +2963,53 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var value = e.target.value;
       this.setState({
         skillChoice: value === '' ? null : value
+      });
+    }
+
+    // --------------------------------------------------------- the answer box
+  }, {
+    key: "handleAnswerChange",
+    value: function handleAnswerChange(e) {
+      this.setState({
+        answerText: e.target.value,
+        answerVerdict: null
+      });
+    }
+  }, {
+    key: "handleAnswerKeyDown",
+    value: function handleAnswerKeyDown(e) {
+      if (e.key == 'Enter') {
+        e.preventDefault();
+        this.handleAnswerCheck(e);
+      }
+    }
+
+    // Grade what was typed and do what the host's tick or cross would have done:
+    // award the points if the answer is acceptable, otherwise pass the puzzle to
+    // the other team (head to head) or reveal it (one team).
+  }, {
+    key: "handleAnswerCheck",
+    value: function handleAnswerCheck(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      var game = this.state.game;
+      if (!game.isAnswerBoxEnabled()) return;
+      var given = this.state.answerText;
+      var ok = game_GameState.IsAnswerAcceptable(given, game.getCurrentAnswers());
+      // What the clue in front of them was worth — read before marking, which
+      // jumps the clue index to the end of the puzzle.
+      var points = game.isConnectionsTypeStage() ? game_Mechanics.IndexToPoints(game.clueIndex) : 1;
+      var twoTeams = game.getNumTeams() > 1;
+      var passes = twoTeams && (game.substage == game_GameState.SUBSTAGE_MAIN || game.substage == game_GameState.SUBSTAGE_BUZZED);
+      var next = ok ? game.getCorrect() : game.getWrong();
+      var message = ok ? "Correct \u2014 ".concat(points, " point").concat(points == 1 ? '' : 's', ".") : passes ? 'Not it — over to the other team.' : 'Not it.';
+      this.setState({
+        game: next,
+        answerText: '',
+        answerVerdict: {
+          ok: ok,
+          message: message,
+          "for": questionIdentity(next)
+        }
       });
     }
   }, {
@@ -3562,6 +3722,37 @@ var GameUI = /*#__PURE__*/function (_Component) {
           fontSize: '20px'
         }
       }, "\u2717")))];
+      // The box goes once the puzzle is answered, but the verdict stays up so
+      // the team can see what they scored.
+      var answerBox = !game.isAnswerBoxEnabled() ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)((react_production_min_namespaceFn().Fragment), null, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "col"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        type: "text",
+        className: "form-control",
+        placeholder: "Type the answer, then press Enter or Check",
+        value: this.state.answerText,
+        onChange: this.handleAnswerChange,
+        onKeyDown: this.handleAnswerKeyDown,
+        autoComplete: "off",
+        autoCorrect: "off",
+        spellCheck: false
+      })), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "col-auto ml-2"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-md btn-primary",
+        onClick: this.handleAnswerCheck
+      }, "Check")));
+      var answerBar = answerBox == null && this.state.answerVerdict == null ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "row no-gutters align-items-center mb-2"
+      }, answerBox, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "col-auto ml-3 text-left",
+        style: {
+          minWidth: '170px'
+        }
+      }, !this.state.answerVerdict ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+        className: this.state.answerVerdict.ok ? 'text-success' : 'text-danger'
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("b", null, this.state.answerVerdict.message))));
       var modal = this.state.showConfig ? [this.renderLauncher(), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         key: "backdrop",
         className: "modal-backdrop",
@@ -3578,7 +3769,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, modal, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row"
-      }, teamCards), panel, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("footer", {
+      }, teamCards), panel, answerBar, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("footer", {
         className: ""
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-toolbar w-100"
