@@ -2373,8 +2373,10 @@ class GameState {
 			return pos != -1 && pos < stages.length - 1;
 		}
 		if (this.stage == GameState.STAGE_VOWELS)
-			return (this.puzzleIndex < this.game.vowels.length - 1) ||
-				(this.clueIndex < 3);
+			// A round whose clock has run out is over: nothing moves it on.
+			return !this.isStageTimeUp() &&
+				((this.puzzleIndex < this.game.vowels.length - 1) ||
+				(this.clueIndex < 3));
 		if (this.stage == GameState.STAGE_SEQUENCES)
 			return this.clueIndex < 2;
 		return this.clueIndex < 3;
@@ -2389,11 +2391,20 @@ class GameState {
 				this.substage == GameState.STAGE_MAIN)
 			return false;
 		if (this.stage == GameState.STAGE_VOWELS)
-			return !(this.substage == GameState.SUBSTAGE_VOWELS_CATEGORY &&
-				this.puzzleIndex == 0);
+			// Nor does anything move it back. (This asked about a substage
+			// constant that does not exist, so the first category could be
+			// walked back into; the round opens there.)
+			return !this.isStageTimeUp() &&
+				!(this.substage == GameState.SUBSTAGE_CATEGORY &&
+					this.puzzleIndex == 0);
 		return this.clueIndex != 0;
 	}
 	isBackEnabled() {
+		// A round whose clock has run out is over, and a vowels round has
+		// nowhere to walk back to: walking back would start it again, with
+		// a fresh clock.
+		if (this.isStageTimeUp())
+			return false;
 		return this.substage != GameState.SUBSTAGE_CHOOSE;
 	}
 	isRevealEnabled() {
@@ -4800,8 +4811,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 17:32"
-      }, "4dd0a9f")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 17:34"
+      }, "23cfb17")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -5294,13 +5305,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "4dd0a9f" + ', built ' + "2026-12-20 17:32"
+        title: 'Build ' + "23cfb17" + ', built ' + "2026-12-20 17:34"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "4dd0a9f")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "23cfb17")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
