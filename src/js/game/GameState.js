@@ -5,7 +5,7 @@ import Mechanics from '../game/Mechanics.js';
 const CONNECTIONS_TIMEOUT = 40 * 1000;
 const WALL_TIMEOUT = 2.5 * 60 * 1000;
 const WALL_WRONG_GUESS_TIMEOUT = 0.5 * 1000;
-const VOWELS_TIMEOUT = 90 * 1000;
+const VOWELS_TIMEOUT = 2.5 * 60 * 1000;
 
 // Skill levels decide how forgiving a round is: how long its clock runs, how
 // many wrong guesses the wall allows, and whether those guesses count from the
@@ -82,13 +82,21 @@ class GameState {
 			name: 'Enter Team Name',
 			score: '0'
 		}];
-		this.timer = new TimerUI(0);
 		this.turn = 0;
 		this.stage = this.getDefaultStage();
 		// The vowels round has no chooser — its first screen is the category,
 		// which is what the host reads out — so a game that is only the vowels
 		// must open there. Every other round opens on its board.
 		this.substage = GameState.GetOpeningSubstage(this.stage);
+		// A round with a chooser is given its clock when a puzzle is chosen.
+		// The vowels round has no chooser, so without this its clock would be
+		// zero long and the round would not be timed at all. It is left
+		// stopped here and started by the first Next (see getNext): a live
+		// table builds the game when the table is opened, and a clock running
+		// from that moment would be part spent before the other player joined.
+		this.timer = new TimerUI(
+			(this.substage == GameState.SUBSTAGE_CATEGORY) ?
+				this.getTimeout() : 0);
 		this.puzzleIndex = 0;
 		this.clueIndex = 0;
 		this.isRevealed = false;
@@ -587,9 +595,12 @@ class GameState {
 		}
 		if (this.stage == GameState.STAGE_VOWELS) {
 			if (this.substage == GameState.SUBSTAGE_CATEGORY)
+				// The clue goes up and the round's clock starts with it — one
+				// clock for the whole round, across every category. A later
+				// Next leaves a running clock exactly where it is.
 				return update(this, {
 					substage: { $set: GameState.SUBSTAGE_MAIN }
-				});
+				}).getStartTimer();
 			if (this.clueIndex == 3)
 				return update(this, {
 					substage: { $set: GameState.SUBSTAGE_CATEGORY },
