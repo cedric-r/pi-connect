@@ -579,6 +579,11 @@ class GameState {
 		if (this.stage != GameState.STAGE_WALL ||
 				this.substage != GameState.SUBSTAGE_MAIN)
 			return null;
+		// Naming the connections is the last thing a wall asks for, not
+		// something to do as each group lands: the box opens when the wall has
+		// been solved (or revealed for them) or when its clock has run out.
+		if (this.wall.found.length != 4 && !this.isWallTimeUp())
+			return null;
 		const asked = this.wall.askedConnections || [];
 		for (const group of this.wall.found) {
 			if (!asked.includes(group))
@@ -630,7 +635,10 @@ class GameState {
 	// the default is a game master, which is how every game behaved before.
 	hasGameMaster() {
 		const meta = this.game.meta || {};
-		return (meta.gm == undefined) ? true : !!meta.gm;
+		// Automatic is the default: no game master, so nobody marks their own
+		// work and the typed answer is what counts. A game that wants a host
+		// judging sets meta.gm, and the launcher overrides either way.
+		return (meta.gm == undefined) ? false : !!meta.gm;
 	}
 	// The skill level in force. meta.skill names one of SKILL_LEVELS; anything
 	// missing or unrecognised falls back to the default rather than failing.
@@ -701,6 +709,13 @@ class GameState {
 	// Every round this game plays, and every puzzle in each of them, has been
 	// played. A wall counts only once its four groups are in, not when it is
 	// merely opened.
+	// The wall's clock has run out. The wall is over — no more tiles — and what
+	// is left is naming the connections of the groups they did find.
+	isWallTimeUp() {
+		if (this.stage != GameState.STAGE_WALL)
+			return false;
+		return this.getTimeout() != 0 && this.timer.isExpired();
+	}
 	// The round on screen, finished: every puzzle in it has been played.
 	isStageComplete() {
 		const stage = this.getAllStages().find((s) => s.id == this.stage);
@@ -1782,6 +1797,7 @@ class Room {
 		this.log = [];
 		this.clients = new Map();
 		this.creator = creatorId;
+		this.creatorRole = creatorRole;
 		this.controller = creatorRole;
 		this.gmRole = creatorRole === 'gm' ? 'gm' : null;
 		this.seq = 0;
@@ -1806,10 +1822,15 @@ class Room {
 	// The seat a device actually gets. Two devices asking for the same seat is
 	// the usual accident — both launchers offer the game master — and refusing
 	// the second leaves it playing a private game, so a taken seat is swapped.
-	freeRole(want) {
+	freeRole(want, isCreator) {
 		const taken = new Set();
 		for (const client of this.clients.values())
 			taken.add(client.role);
+		// The seat the host opened the table in belongs to the host. A device
+		// joining before the host's own stream has connected would otherwise
+		// take Team 1 off the player who set the table up.
+		if (!isCreator && this.creatorRole)
+			taken.add(this.creatorRole);
 		if (!taken.has(want))
 			return [want, null];
 		if (want === 'gm') {
@@ -2074,7 +2095,7 @@ function events(req, res, query) {
 	const known = id && room.clients.has(id);
 	if (!known) {
 		[id, moved] = [id || external_node_crypto_namespaceObject.randomBytes(8).toString('hex'), null];
-		const [seat, from] = room.freeRole(role);
+		const [seat, from] = room.freeRole(role, id === room.creator);
 		role = seat;
 		moved = from;
 	}

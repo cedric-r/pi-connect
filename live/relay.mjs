@@ -100,6 +100,7 @@ class Room {
 		this.log = [];
 		this.clients = new Map();
 		this.creator = creatorId;
+		this.creatorRole = creatorRole;
 		this.controller = creatorRole;
 		this.gmRole = creatorRole === 'gm' ? 'gm' : null;
 		this.seq = 0;
@@ -124,10 +125,15 @@ class Room {
 	// The seat a device actually gets. Two devices asking for the same seat is
 	// the usual accident — both launchers offer the game master — and refusing
 	// the second leaves it playing a private game, so a taken seat is swapped.
-	freeRole(want) {
+	freeRole(want, isCreator) {
 		const taken = new Set();
 		for (const client of this.clients.values())
 			taken.add(client.role);
+		// The seat the host opened the table in belongs to the host. A device
+		// joining before the host's own stream has connected would otherwise
+		// take Team 1 off the player who set the table up.
+		if (!isCreator && this.creatorRole)
+			taken.add(this.creatorRole);
 		if (!taken.has(want))
 			return [want, null];
 		if (want === 'gm') {
@@ -392,7 +398,7 @@ function events(req, res, query) {
 	const known = id && room.clients.has(id);
 	if (!known) {
 		[id, moved] = [id || crypto.randomBytes(8).toString('hex'), null];
-		const [seat, from] = room.freeRole(role);
+		const [seat, from] = room.freeRole(role, id === room.creator);
 		role = seat;
 		moved = from;
 	}

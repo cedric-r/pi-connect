@@ -126,14 +126,16 @@ of teams and the skill level carry over; the rounds come from that next game's o
 only has the one game, nothing happens and you stay where you are.</p>
 
 <h2 id="gm">With a game master, or automatic</h2>
-<p>A game is played one of two ways, and the launcher says which:</p>
+<p>A game is played one of two ways, and the launcher says which. <strong>Automatic is the
+default</strong>, and it is what most games use.</p>
 <table>
-  <tr><th class="btnname">With a game master</th><td>Someone runs the table and judges the
-      answers: they press <strong>&#10003;</strong> or <strong>&#10007;</strong> on what they hear. The answer box is
-      there too, if they would rather have it graded for them.</td></tr>
   <tr><th class="btnname">Automatic</th><td>No game master. The <strong>&#10003;</strong> and
       <strong>&#10007;</strong> buttons are hidden &mdash; nobody marks their own answer &mdash; and the answer box is
       the only way to answer. The wall still marks itself, as it always did.</td></tr>
+  <tr><th class="btnname">With a game master</th><td>Someone runs the table and judges the
+      answers: they press <strong>&#10003;</strong> or <strong>&#10007;</strong> on what they hear. The answer box is
+      there too, if they would rather have it graded for them. Ask for this in the launcher, or with
+      <code>gm</code> in the game's file.</td></tr>
 </table>
 <p>When there is no game master, the badge beside the timer reads <em>Automatic</em>, so it is clear
 why the tick and cross are missing.</p>
@@ -150,11 +152,13 @@ types their answer, and the game master marks it if they would rather.</p>
   <li>On the second device, open the site, type that code into the box and press <strong>Join</strong>,
       saying who you are there.</li>
 </ol>
-<p>If the seat you ask for is already taken &mdash; both launchers offer <strong>Game master</strong>,
-so it happens &mdash; you are given a free one and told which: ask to be the game master at a table
-that has one and you arrive as <strong>Team 1</strong>; ask for Team 1 when it is taken and you
-arrive as <strong>Team 2</strong>. Nothing is refused, so a device is never left playing a game of
-its own without anyone noticing.</p>
+<p><strong>The device that opens the table is Player 1.</strong> Its seat is its own from the moment
+the table is made, so a second device cannot take it &mdash; and Team 1 is what both launchers offer by
+default.</p>
+<p>If the seat you ask for is already taken you are given a free one and told which: ask to be the game
+master at a table that has one and you arrive as <strong>Team 1</strong>; ask for Team 1 when the player who
+opened the table has it and you arrive as <strong>Team 2</strong>. Nothing is refused, so a device is never
+left playing a game of its own without anyone noticing.</p>
 <p>From then on both devices show the same game, and the second moves as the first plays. A badge
 beside the timer shows the table's code and one of <strong>your go</strong>, <strong>judging</strong>
 or <strong>watching</strong>.</p>
@@ -235,8 +239,9 @@ overruled on the spot. The verdict stays on screen until the next clue or puzzle
 <h3>Playing it</h3>
 <p><strong>One player, all the way through.</strong> The wall is not passed back and forth like the other rounds:
 whoever starts it plays it to the end, and at a live table the controls stay with them while the other team
-watches. It finishes when the last group goes in &mdash; or when the clock runs out, in which case the screen says
-so, <span class="btnname">Reveal</span> shows the groups you did not get, and the wall hands on to the other team.</p>
+watches. The groups go in, then the same player names the connections behind them, and leaving the wall is
+what hands it on. If the clock runs out first the screen says so, <span class="btnname">Reveal</span> shows the
+groups you did not get, and you still name what you can before handing it over.</p>
 <ol>
   <li><strong>Click four tiles</strong> that you think belong together. They go dark as you pick them.</li>
   <li><strong>If the four are a group</strong>, the row locks, turns its own colour, and the group’s name appears at the
@@ -266,8 +271,10 @@ want to sit down and solve something. One team, one wall, no talking over the to
 
 <h2 id="connections">Naming the wall's connections</h2>
 <p>Every group the wall resolves &mdash; whether you found it yourself or it was filled in for you &mdash; is
-worth a bonus if you can say what the connection is. The moment a group locks, the box under the wall asks
-for it: type the connection and press <kbd>Enter</kbd> or <span class="btnname">Check</span>.</p>
+worth a bonus if you can say what the connection is. <strong>The box only appears once the wall is
+over</strong>: when the last group is in, or when the clock has run out, whichever comes first. Then it asks
+for them one at a time &mdash; type the connection and press <kbd>Enter</kbd> or
+<span class="btnname">Check</span>.</p>
 <p><strong>They are the wall-player&rsquo;s to name.</strong> The wall is not passed between teams: whoever
 played it stays on it through the groups <em>and</em> the connections behind them, and the turn only moves when
 they leave the wall with <span class="btnname">Back</span> or <span class="btnname">Turn</span>. At a live table the
