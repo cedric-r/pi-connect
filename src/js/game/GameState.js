@@ -610,9 +610,9 @@ class GameState {
 			return this;
 		if (this.stage == GameState.STAGE_VOWELS)
 			return this.getEnterStage(this.getPrevStageId());
-		const changeTurn = this.stage == GameState.STAGE_WALL;
-		return update(
-			(changeTurn ? this.getChangeTurn() : this).getResetMicro(0), {
+		// The turn moves when a question is finished, not when they walk back
+		// to the board, or a finished wall would move it twice.
+		return update(this.getResetMicro(0), {
 			substage: { $set: GameState.SUBSTAGE_CHOOSE }
 		});
 	}
@@ -628,7 +628,7 @@ class GameState {
 					},
 					selected: { $set: [] }
 				}
-			});
+			}).getChangeTurn();
 		return update(this, {
 			isRevealed: { $set: !this.isRevealed }
 		});
@@ -637,10 +637,13 @@ class GameState {
 		if (!this.isCorrectWrongEnabled())
 			return this;
 		if (this.isConnectionsTypeStage()) {
-			// However the puzzle ended, the other team starts the next one —
-			// including when this was a passed puzzle answered second.
+			// The turn moves once per question, when the question ends: the team
+			// that did not choose this one chooses the next. If the first team
+			// missed, that move already happened, so a passed puzzle answered by
+			// the other team must not move it a second time.
+			const flip = (this.substage == GameState.SUBSTAGE_MAIN);
 			return update(
-				this.getChangeTurn()
+				(flip ? this.getChangeTurn() : this)
 				.getStopTimer()
 				.getIncScore(this.turn,
 					Mechanics.IndexToPoints(this.clueIndex),
@@ -682,7 +685,9 @@ class GameState {
 				});
 			}
 			if (this.substage == GameState.SUBSTAGE_SECONDARY)
-				return update(this.getChangeTurn().getStopTimer(), {
+				// Both teams missed. The question is over, and the turn already
+				// went to the other team when the first one missed.
+				return update(this.getStopTimer(), {
 					clueIndex: { $set: 3 },
 					isRevealed: { $set: true }
 				});
@@ -759,7 +764,7 @@ class GameState {
 				found = GameState.GetCompleteFound(found);
 			const inc = found.length - this.wall.found.length;
 			const done = found.length == 4;
-			return update(
+			const scored = update(
 				(done ? this.getStopTimer().getRecordPlayed() : this)
 				.getIncScore(this.turn, inc, 'group found'), {
 				wall: {
@@ -768,6 +773,10 @@ class GameState {
 					wallPoints: { $set: this.wall.wallPoints + inc }
 				}
 			});
+			// The wall is one question on the board, so finishing it hands the
+			// next pick to the other team just as answering a connection does.
+			// The points are scored first, on the team that played it.
+			return done ? scored.getChangeTurn() : scored;
 		}
 		const strikes = (this.wall.found.length >= skill.livesFrom) ?
 			(this.wall.strikes + 1) : this.wall.strikes;

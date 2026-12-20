@@ -2439,9 +2439,9 @@ class GameState {
 			return this;
 		if (this.stage == GameState.STAGE_VOWELS)
 			return this.getEnterStage(this.getPrevStageId());
-		const changeTurn = this.stage == GameState.STAGE_WALL;
-		return immutability_helper_default()()(
-			(changeTurn ? this.getChangeTurn() : this).getResetMicro(0), {
+		// The turn moves when a question is finished, not when they walk back
+		// to the board, or a finished wall would move it twice.
+		return immutability_helper_default()()(this.getResetMicro(0), {
 			substage: { $set: GameState.SUBSTAGE_CHOOSE }
 		});
 	}
@@ -2457,7 +2457,7 @@ class GameState {
 					},
 					selected: { $set: [] }
 				}
-			});
+			}).getChangeTurn();
 		return immutability_helper_default()()(this, {
 			isRevealed: { $set: !this.isRevealed }
 		});
@@ -2466,10 +2466,13 @@ class GameState {
 		if (!this.isCorrectWrongEnabled())
 			return this;
 		if (this.isConnectionsTypeStage()) {
-			// However the puzzle ended, the other team starts the next one —
-			// including when this was a passed puzzle answered second.
+			// The turn moves once per question, when the question ends: the team
+			// that did not choose this one chooses the next. If the first team
+			// missed, that move already happened, so a passed puzzle answered by
+			// the other team must not move it a second time.
+			const flip = (this.substage == GameState.SUBSTAGE_MAIN);
 			return immutability_helper_default()()(
-				this.getChangeTurn()
+				(flip ? this.getChangeTurn() : this)
 				.getStopTimer()
 				.getIncScore(this.turn,
 					game_Mechanics.IndexToPoints(this.clueIndex),
@@ -2511,7 +2514,9 @@ class GameState {
 				});
 			}
 			if (this.substage == GameState.SUBSTAGE_SECONDARY)
-				return immutability_helper_default()()(this.getChangeTurn().getStopTimer(), {
+				// Both teams missed. The question is over, and the turn already
+				// went to the other team when the first one missed.
+				return immutability_helper_default()()(this.getStopTimer(), {
 					clueIndex: { $set: 3 },
 					isRevealed: { $set: true }
 				});
@@ -2588,7 +2593,7 @@ class GameState {
 				found = GameState.GetCompleteFound(found);
 			const inc = found.length - this.wall.found.length;
 			const done = found.length == 4;
-			return immutability_helper_default()()(
+			const scored = immutability_helper_default()()(
 				(done ? this.getStopTimer().getRecordPlayed() : this)
 				.getIncScore(this.turn, inc, 'group found'), {
 				wall: {
@@ -2597,6 +2602,10 @@ class GameState {
 					wallPoints: { $set: this.wall.wallPoints + inc }
 				}
 			});
+			// The wall is one question on the board, so finishing it hands the
+			// next pick to the other team just as answering a connection does.
+			// The points are scored first, on the team that played it.
+			return done ? scored.getChangeTurn() : scored;
 		}
 		const strikes = (this.wall.found.length >= skill.livesFrom) ?
 			(this.wall.strikes + 1) : this.wall.strikes;
@@ -3762,10 +3771,18 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
       source.addEventListener('roster', function (e) {
         var data = JSON.parse(e.data);
-        merge({
-          controller: data.controller,
-          gmRole: data.gmRole,
-          roles: data.roles
+        _this7.setState(function (state) {
+          return state.live ? immutability_helper_default()()(state, {
+            live: {
+              $merge: {
+                controller: data.controller,
+                gmRole: data.gmRole,
+                roles: data.roles
+              }
+            }
+          }) : null;
+        }, function () {
+          return _this7.publishControl();
         });
       });
       source.addEventListener('game', function (e) {
@@ -3801,20 +3818,44 @@ var GameUI = /*#__PURE__*/function (_Component) {
       };
     }
 
-    // At a live table only whoever holds the controls may play; everyone else is
-    // watching. On your own, of course you may.
+    // At a live table the controls belong to the team whose turn it is; everyone
+    // else watches. The game master may take over when that team has nobody at
+    // the table, so a game master playing both sides still can. On your own, of
+    // course you may.
   }, {
     key: "canAct",
     value: function canAct() {
       var live = this.state.live;
       if (!live) return true;
       if (live.role === live.controller) return true;
+      var game = this.state.game;
+      if (!game || !game.hasGameMaster()) return false;
+      if (!live.gmRole || live.role !== live.gmRole) return false;
+      var teamRole = game.getNumTeams() > 1 ? game.turn === 0 ? 'team0' : 'team1' : null;
+      return !teamRole || !(live.roles || {})[teamRole];
+    }
+
+    // Who may mark an answer: the tick, the cross and the typed answer box belong
+    // to the game master. With no game master the game is automatic, so the team
+    // holding the controls marks its own work.
+  }, {
+    key: "canJudge",
+    value: function canJudge() {
+      var live = this.state.live;
+      if (!live) return true;
+      var game = this.state.game;
+      if (game && !game.hasGameMaster()) return live.role === live.controller;
       if (live.gmRole && live.role === live.gmRole) return true;
-      return false;
+      // The game asks for a game master but nobody is in that role at the table:
+      // the team on turn marks its own work rather than the game stalling.
+      var gmHere = !!(live.gmRole && (live.roles || {})[live.gmRole]);
+      return !gmHere && live.role === live.controller;
     }
 
     // The host keeps the table pointing at whoever should have the controls: the
-    // game master if there is one, otherwise the team whose turn it is.
+    // team whose turn it is, so two players pick and play alternately. A game
+    // master judges rather than plays. A one-team game stays with the table's own
+    // role, which is the game master's when there is one.
   }, {
     key: "publishControl",
     value: function publishControl(game) {
@@ -3822,7 +3863,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var live = this.state.live;
       if (!live || !live.host || !live.connected) return;
       var g = game || this.state.game;
-      var want = g.hasGameMaster() ? live.gmRole || 'gm' : g.turn === 0 ? 'team0' : 'team1';
+      var want = g.getNumTeams() > 1 ? g.turn === 0 ? 'team0' : 'team1' : live.gmRole || 'gm';
       if (want === live.controller) return;
       this.livePost('/live/control', {
         room: live.room,
@@ -4016,6 +4057,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
             text: 'Live table ' + body.room + ' — open the site on the other device and join with that code.',
             "for": questionIdentity(game)
           }
+        }, function () {
+          return _this0.publishControl(game);
         });
       });
     }
@@ -4407,7 +4450,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "text-muted mb-1"
       }, "Two devices, one game, in step. One ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "opens the table"), " \u2014 type a code or leave it blank for a random one \u2014 and reads it out; the other ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "joins"), " with it. Whoever holds the controls plays and everyone else watches."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
         className: "text-muted mb-1"
-      }, "With a ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "game master"), " the controls stay with them. For the two of you to take turns on your own devices, play an", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, " automatic"), " game and join as ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "Team 1"), " and", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "Team 2"), ": the controls then move with the turn."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "Join as the ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "team you are playing"), " \u2014 ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "Team 1"), "and ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "Team 2"), " \u2014 and the controls move with the turn, so you take it in turns to pick from the board. A", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "game master"), " judges with the tick, the cross and the answer box instead of playing."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "form-check form-check-inline"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
         className: "form-check-input",
@@ -4550,6 +4593,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var skill = game.getSkill();
       var gmMode = game.hasGameMaster();
       var blocked = !this.canAct();
+      var judgeBlocked = !this.canJudge();
+      var timerBlocked = blocked && judgeBlocked;
       var progressVal = timer.progressVal;
       var timerRed = timer.isExpired();
       var startStopButton = timer.isRunning() ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
@@ -4558,7 +4603,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         onClick: this.handleTimerStop
       }, "Stop") : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-success".concat(timer.isValid() && !blocked ? '' : ' disabled'),
+        className: "btn btn-md btn-success".concat(timer.isValid() && !timerBlocked ? '' : ' disabled'),
         onClick: this.handleTimerStart
       }, "Start");
       var chooseHeader = stage == game_GameState.STAGE_CONNECTIONS ? 'Connections' : stage == game_GameState.STAGE_SEQUENCES ? 'Sequences' : stage == game_GameState.STAGE_WALL ? 'Wall' : '';
@@ -4594,8 +4639,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         isRevealed: game.isRevealed,
         showPuzzle: substage != game_GameState.SUBSTAGE_CATEGORY
       }) : null;
-      var correctWrongDisabled = !game.isCorrectWrongEnabled() || blocked;
-      var leftRightDisabled = !game.isLeftRightEnabled() || blocked;
+      var correctWrongDisabled = !game.isCorrectWrongEnabled() || judgeBlocked;
+      var leftRightDisabled = !game.isLeftRightEnabled() || judgeBlocked;
       var buzzButtons = numTeams > 1 && stage == game_GameState.STAGE_VOWELS && (substage == game_GameState.SUBSTAGE_CATEGORY || substage == game_GameState.SUBSTAGE_MAIN) ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group mr-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
@@ -4647,7 +4692,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "form-control",
         placeholder: isWallConnection ? 'Name the connection, then press Enter or Check' : 'Type the answer, then press Enter or Check',
         value: this.state.answerText,
-        readOnly: blocked,
+        readOnly: judgeBlocked,
         onChange: this.handleAnswerChange,
         onKeyDown: this.handleAnswerKeyDown,
         autoComplete: "off",
@@ -4657,7 +4702,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "col-auto ml-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-primary".concat(blocked ? ' disabled' : ''),
+        className: "btn btn-md btn-primary".concat(judgeBlocked ? ' disabled' : ''),
         onClick: this.handleAnswerCheck
       }, "Check")), !isWallConnection ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "col-auto ml-2"
@@ -4704,7 +4749,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "btn-group mr-2"
       }, startStopButton, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-primary".concat(blocked ? ' disabled' : ''),
+        className: "btn btn-md btn-primary".concat(timerBlocked ? ' disabled' : ''),
         onClick: this.handleTimerReset
       }, "Reset")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "input-group mr-2"
@@ -4773,14 +4818,14 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: blocked ? 'Someone else is playing: you are watching this table.' : 'The controls are yours.'
+        title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
-        className: "badge ".concat(blocked ? 'badge-secondary' : 'badge-success'),
+        className: "badge ".concat(blocked ? judgeBlocked ? 'badge-secondary' : 'badge-info' : 'badge-success'),
         style: {
           fontSize: '13px',
           padding: '7px 8px'
         }
-      }, this.state.live.room, " \xB7 ", blocked ? 'watching' : 'your go')), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, this.state.live.room, " \xB7 ", blocked ? judgeBlocked ? 'watching' : 'judging' : 'your go')), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group ml-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",

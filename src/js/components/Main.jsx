@@ -757,8 +757,11 @@ class GameUI extends Component {
 		});
 		source.addEventListener('roster', (e) => {
 			const data = JSON.parse(e.data);
-			merge({ controller: data.controller, gmRole: data.gmRole,
-				roles: data.roles });
+			this.setState((state) => (state.live ?
+				update(state, { live: { $merge: {
+					controller: data.controller, gmRole: data.gmRole,
+					roles: data.roles } } }) : null),
+				() => this.publishControl());
 		});
 		source.addEventListener('game', (e) => {
 			if (this.state.live && this.state.live.host)
@@ -784,28 +787,56 @@ class GameUI extends Component {
 		source.onerror = () => merge({ connected: false });
 	}
 
-	// At a live table only whoever holds the controls may play; everyone else is
-	// watching. On your own, of course you may.
+	// At a live table the controls belong to the team whose turn it is; everyone
+	// else watches. The game master may take over when that team has nobody at
+	// the table, so a game master playing both sides still can. On your own, of
+	// course you may.
 	canAct() {
 		const live = this.state.live;
 		if (!live)
 			return true;
 		if (live.role === live.controller)
 			return true;
+		const game = this.state.game;
+		if (!game || !game.hasGameMaster())
+			return false;
+		if (!live.gmRole || live.role !== live.gmRole)
+			return false;
+		const teamRole = (game.getNumTeams() > 1) ?
+			(game.turn === 0 ? 'team0' : 'team1') : null;
+		return !teamRole || !(live.roles || {})[teamRole];
+	}
+
+	// Who may mark an answer: the tick, the cross and the typed answer box belong
+	// to the game master. With no game master the game is automatic, so the team
+	// holding the controls marks its own work.
+	canJudge() {
+		const live = this.state.live;
+		if (!live)
+			return true;
+		const game = this.state.game;
+		if (game && !game.hasGameMaster())
+			return live.role === live.controller;
 		if (live.gmRole && live.role === live.gmRole)
 			return true;
-		return false;
+		// The game asks for a game master but nobody is in that role at the table:
+		// the team on turn marks its own work rather than the game stalling.
+		const gmHere = !!(live.gmRole && (live.roles || {})[live.gmRole]);
+		return !gmHere && live.role === live.controller;
 	}
 
 	// The host keeps the table pointing at whoever should have the controls: the
-	// game master if there is one, otherwise the team whose turn it is.
+	// team whose turn it is, so two players pick and play alternately. A game
+	// master judges rather than plays. A one-team game stays with the table's own
+	// role, which is the game master's when there is one.
 	publishControl(game) {
 		const live = this.state.live;
 		if (!live || !live.host || !live.connected)
 			return;
 		const g = game || this.state.game;
-		const want = g.hasGameMaster() ? (live.gmRole || 'gm') :
-			(g.turn === 0 ? 'team0' : 'team1');
+		const want = (g.getNumTeams() > 1) ?
+			(g.turn === 0 ? 'team0' : 'team1') :
+			(live.gmRole || 'gm');
 		if (want === live.controller)
 			return;
 		this.livePost('/live/control', { room: live.room, id: live.id, to: want })
@@ -926,7 +957,7 @@ class GameUI extends Component {
 							' — open the site on the other device and join with that code.',
 						for: questionIdentity(game)
 					}
-				});
+				}, () => this.publishControl(game));
 			});
 	}
 
@@ -1243,10 +1274,11 @@ class GameUI extends Component {
 								plays and everyone else watches.
 							</p>
 							<p className="text-muted mb-1">
-								With a <strong>game master</strong> the controls stay with them.
-								For the two of you to take turns on your own devices, play an
-								<strong> automatic</strong> game and join as <strong>Team 1</strong> and
-								<strong>Team 2</strong>: the controls then move with the turn.
+								Join as the <strong>team you are playing</strong> — <strong>Team 1</strong>
+								and <strong>Team 2</strong> — and the controls move with the turn, so
+								you take it in turns to pick from the board. A
+								<strong>game master</strong> judges with the tick, the cross and the
+								answer box instead of playing.
 							</p>
 							<div className="form-check form-check-inline">
 								<input className="form-check-input" type="radio" name="liveRole"
@@ -1377,6 +1409,8 @@ class GameUI extends Component {
 		const skill = game.getSkill();
 		const gmMode = game.hasGameMaster();
 		const blocked = !this.canAct();
+		const judgeBlocked = !this.canJudge();
+		const timerBlocked = blocked && judgeBlocked;
 		const progressVal = timer.progressVal;
 		const timerRed = timer.isExpired();
 
@@ -1392,7 +1426,7 @@ class GameUI extends Component {
 			<button
 				type="button"
 				className={
-					`btn btn-md btn-success${(timer.isValid() && !blocked) ? '' : ' disabled'}`
+					`btn btn-md btn-success${(timer.isValid() && !timerBlocked) ? '' : ' disabled'}`
 				}
 				onClick={this.handleTimerStart}
 			>
@@ -1421,8 +1455,8 @@ class GameUI extends Component {
 				<VowelsPanel data={game.game.vowels[game.puzzleIndex]} index={game.clueIndex} isRevealed={game.isRevealed} showPuzzle={substage != GameState.SUBSTAGE_CATEGORY} />
 			: null;
 
-		const correctWrongDisabled = !game.isCorrectWrongEnabled() || blocked;
-		const leftRightDisabled = !game.isLeftRightEnabled() || blocked;
+		const correctWrongDisabled = !game.isCorrectWrongEnabled() || judgeBlocked;
+		const leftRightDisabled = !game.isLeftRightEnabled() || judgeBlocked;
 		const buzzButtons = (numTeams > 1 &&
 			stage == GameState.STAGE_VOWELS && (
 				substage == GameState.SUBSTAGE_CATEGORY ||
@@ -1467,13 +1501,13 @@ class GameUI extends Component {
 							'Name the connection, then press Enter or Check' :
 							'Type the answer, then press Enter or Check'}
 						value={this.state.answerText}
-						readOnly={blocked}
+						readOnly={judgeBlocked}
 						onChange={this.handleAnswerChange}
 						onKeyDown={this.handleAnswerKeyDown}
 						autoComplete="off" autoCorrect="off" spellCheck={false} />
 				</div>
 				<div className="col-auto ml-2">
-					<button type="button" className={`btn btn-md btn-primary${blocked ? ' disabled' : ''}`}
+					<button type="button" className={`btn btn-md btn-primary${judgeBlocked ? ' disabled' : ''}`}
 						onClick={this.handleAnswerCheck}>
 						Check
 					</button>
@@ -1536,7 +1570,7 @@ class GameUI extends Component {
 				<div className="btn-toolbar w-100">
 					<div className="btn-group mr-2">
 						{startStopButton}
-						<button type="button" className={`btn btn-md btn-primary${blocked ? ' disabled' : ''}`} onClick={this.handleTimerReset}>
+						<button type="button" className={`btn btn-md btn-primary${timerBlocked ? ' disabled' : ''}`} onClick={this.handleTimerReset}>
 							Reset
 						</button>
 					</div>
@@ -1592,11 +1626,13 @@ class GameUI extends Component {
 					</div>
 					{ (!this.state.live) ? null : (
 						<div className="d-flex align-items-center ml-2" title={blocked ?
-							'Someone else is playing: you are watching this table.' :
+							(judgeBlocked ? 'Someone else is playing: you are watching this table.'
+								: 'You are marking this table; the team on turn plays it.') :
 							'The controls are yours.'}>
-							<span className={`badge ${blocked ? 'badge-secondary' : 'badge-success'}`}
+							<span className={`badge ${blocked ? (judgeBlocked ? 'badge-secondary' : 'badge-info') : 'badge-success'}`}
 								style={{ fontSize: '13px', padding: '7px 8px' }}>
-								{this.state.live.room} · {blocked ? 'watching' : 'your go'}
+								{this.state.live.room} · {blocked ?
+									(judgeBlocked ? 'watching' : 'judging') : 'your go'}
 							</span>
 						</div>
 					) }
