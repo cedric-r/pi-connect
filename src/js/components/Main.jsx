@@ -1691,9 +1691,13 @@ class GameUI extends Component {
 		// are seen together.
 		const pendingWallGroup = (stage == GameState.STAGE_WALL) ?
 			game.getPendingWallGroup() : null;
+		// The row the wall rings: the one being asked for, so the question and
+		// the four tiles it is about are seen together. Nothing is ringed while
+		// the wall is still being solved — there is no question yet, and a ring
+		// on the first row said there was.
 		const wallRowIndex = (pendingWallGroup != null &&
 				game.wall.found.length == 4) ?
-			game.wall.found.indexOf(pendingWallGroup) : game.clueIndex;
+			game.wall.found.indexOf(pendingWallGroup) : -1;
 		// A game that ends at its chooser hands over by itself; a game that
 		// ends on the vowels board stops there, and the scores are the board.
 		// A game that is only the wall is the third case: the wall stays,

@@ -32,6 +32,18 @@
 		.wall-col {
 			min-width: 0;
 		}
+		/* A clue wraps inside its own tile rather than running across its
+		   neighbours. A tile is a button and Bootstrap's .btn sets
+		   white-space: nowrap, so a name like "DR. GOOR PRODUCTIONS" spilled
+		   407px out of a 199px column on the desktop, over the tiles beside
+		   it. The phone block below repeats this; it belongs here, where it
+		   holds at every width. */
+		.wall-col .btn {
+			white-space: normal;
+		}
+		.wall-clue {
+			overflow-wrap: anywhere;
+		}
 		.choose-wrap {
 			width: 50%;
 		}
