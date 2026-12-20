@@ -146,6 +146,7 @@ class GameUI extends Component {
 		this.handleWrong = this.handleWrong.bind(this);
 		this.handleLeft = this.handleLeft.bind(this);
 		this.handleRight = this.handleRight.bind(this);
+		this.handleBuzz = this.handleBuzz.bind(this);
 		this.handleTurn = this.handleTurn.bind(this);
 		this.handleReveal = this.handleReveal.bind(this);
 		this.handleExitConfig = this.handleExitConfig.bind(this);
@@ -605,6 +606,15 @@ class GameUI extends Component {
 	handleRight(e) {
 		e.target.blur();
 		this.play('buzz', [1]);
+	}
+	// At a table, buzz for the team this device is sitting in. The table
+	// takes the buzz from the seat that pressed it, so this cannot be
+	// used to buzz for the other team.
+	handleBuzz(e) {
+		e.target.blur();
+		const mine = (this.state.live &&
+			this.state.live.role === 'team1') ? 1 : 0;
+		this.play('buzz', [mine]);
 	}
 	handleTurn(e) {
 		e.target.blur();
@@ -1529,11 +1539,32 @@ class GameUI extends Component {
 
 		const correctWrongDisabled = !game.isCorrectWrongEnabled() || judgeBlocked;
 		const leftRightDisabled = !game.isLeftRightEnabled() || !this.canBuzz();
-		const buzzButtons = (numTeams > 1 &&
-			stage == GameState.STAGE_VOWELS && (
-				substage == GameState.SUBSTAGE_CATEGORY ||
-				substage == GameState.SUBSTAGE_MAIN
-			)) ? (
+		// The buzz, and it is one button per device. Two unlabelled arrows
+		// left everyone guessing which was theirs, and pressing the wrong
+		// one handed the question to the other team. At a table each device
+		// buzzes for its own team; on one device — no table — the host
+		// presses the team's own arrow, which is how it plays solo. The
+		// buttons appear with the clue, not on the category before it.
+		const myTeamId = (this.state.live &&
+			this.state.live.role === 'team1') ? 1 : 0;
+		const buzzSeat = !this.state.live ||
+			this.state.live.role === 'team0' ||
+			this.state.live.role === 'team1';
+		const myTeamName = (game.teams[myTeamId] &&
+			game.teams[myTeamId].name) ? game.teams[myTeamId].name :
+			('Team ' + (myTeamId + 1));
+		const buzzButtons = (numTeams > 1 && buzzSeat &&
+			stage == GameState.STAGE_VOWELS &&
+			substage == GameState.SUBSTAGE_MAIN) ? (
+			this.state.live ? (
+			<div className="btn-group mr-2">
+				<button type="button" className={`btn btn-md btn-warning py-0${leftRightDisabled ? ' disabled' : ''}`} onClick={this.handleBuzz}>
+					<span style={{
+						fontSize: '20px'
+					}}>{'Buzz \u2014 ' + myTeamName}</span>
+				</button>
+			</div>
+			) : (
 			<div className="btn-group mr-2">
 				<button type="button" className={`btn btn-md btn-primary py-0${leftRightDisabled ? ' disabled' : ''}`} onClick={this.handleLeft}>
 					<span style={{
@@ -1546,6 +1577,7 @@ class GameUI extends Component {
 					}}>{'\u25ba'}</span>
 				</button>
 			</div>
+			)
 		) : null;
 		const correctWrongButtons = [
 			buzzButtons,

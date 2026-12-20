@@ -1954,6 +1954,23 @@ class Room {
 			` scores ${JSON.stringify(this.state.getTotals())}`);
 		this.broadcast('action', { seq: this.seq, from: client.role,
 			action: name, args: sent }, client.id);
+		// The controls follow the turn, and the table moves them itself.
+		// This was left to the host's browser and it did not happen: a buzz
+		// from the team without the controls took the question while the
+		// controls stayed put, so the team that had just buzzed could not
+		// type its answer — and the other team could answer for it. Two
+		// teams take it in turns; a one-team game keeps them on the game
+		// master's seat, or on the playing team's.
+		const want = (this.state.getNumTeams() > 1) ?
+			(this.state.turn === 0 ? 'team0' : 'team1') :
+			(this.gmRole || 'team0');
+		if (want !== this.controller) {
+			this.takeControl(want);
+			// The move goes out first: a device that heard the roster
+			// before the move would still be holding the old position.
+			this.broadcast('roster', this.roster());
+			log(`table ${this.code}: controls -> ${want}`);
+		}
 		this.touched = Date.now();
 		return { seq: this.seq, verdict: result.verdict };
 	}
@@ -2058,7 +2075,10 @@ async function action(req, res) {
 			log(`table ${room.code}: ${body.id} may not buzz`);
 			return sendJson(res, 403, { error: 'not yours to buzz' });
 		}
-		const result = room.act(client, 'buzz', body.args || []);
+		// The buzz belongs to the seat that pressed, never to what the
+		// device asked for: a device must not buzz for the other team.
+		const result = room.act(client, 'buzz',
+			[client.role === 'team1' ? 1 : 0]);
 		if (result.error) {
 			log(`table ${room.code}: refused buzz from ${client.role}` +
 				` — ${result.error}`);
