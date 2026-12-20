@@ -94,8 +94,12 @@ class GameState {
 			selected: [],
 			found: [],
 			wallPoints: 0,
-			wrongGuessPenalty: null
+			wrongGuessPenalty: null,
+			// groups whose connection has already been asked for
+			askedConnections: []
 		};
+		// every score change, in order: { team, points, round, label }
+		this.scoreLog = [];
 		this.chosen = [];
 	}
 	// How many teams are playing: 1 for a solo attempt at the puzzles, 2 for the
@@ -110,6 +114,66 @@ class GameState {
 				return 1;
 		}
 		return 2;
+	}
+	// ---- the wall's connections -------------------------------------------
+	// Once a group is resolved — found by the team, or filled in by Reveal —
+	// the wall asks for the connection behind it. Naming it is worth extra
+	// points, which meta.wallCategoryBonus can change (0 turns it off).
+	getWallConnectionBonus() {
+		const meta = this.game.meta || {};
+		if (meta.wallCategoryBonus == undefined)
+			return 2;
+		const bonus = Number(meta.wallCategoryBonus);
+		return isNaN(bonus) ? 2 : bonus;
+	}
+	// The resolved group whose connection has not been asked for yet, if any.
+	getPendingWallGroup() {
+		if (this.stage != GameState.STAGE_WALL ||
+				this.substage != GameState.SUBSTAGE_MAIN)
+			return null;
+		const asked = this.wall.askedConnections || [];
+		for (const group of this.wall.found) {
+			if (!asked.includes(group))
+				return group;
+		}
+		return null;
+	}
+	getWallConnectionAnswers() {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return [];
+		const wall = this.game.walls[this.puzzleIndex];
+		const resolved = wall ? wall.groups[group] : null;
+		if (!resolved)
+			return [];
+		return [resolved.solution].concat(resolved.accepts || []);
+	}
+	// Grade a named connection and, if it is acceptable, pay the bonus.
+	getWallConnectionCheck(text) {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return this;
+		const ok = GameState.IsAnswerAcceptable(text,
+			this.getWallConnectionAnswers());
+		const bonus = this.getWallConnectionBonus();
+		const paid = (ok && bonus > 0) ?
+			this.getIncScore(this.turn, bonus, 'connection named') : this;
+		return paid.getMarkWallConnection(group);
+	}
+	// Give up on this connection without answering it.
+	getWallConnectionSkip() {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return this;
+		return this.getMarkWallConnection(group);
+	}
+	getMarkWallConnection(group) {
+		const asked = (this.wall.askedConnections || []).slice(0);
+		if (!asked.includes(group))
+			asked.push(group);
+		return update(this, {
+			wall: { askedConnections: { $set: asked } }
+		});
 	}
 	// The skill level in force. meta.skill names one of SKILL_LEVELS; anything
 	// missing or unrecognised falls back to the default rather than failing.
@@ -128,6 +192,8 @@ class GameState {
 	// the host's ear. The box is live exactly when the tick and cross are, and
 	// on those rounds only: a wall is clicked, not spelled.
 	isAnswerBoxEnabled() {
+		if (this.stage == GameState.STAGE_WALL)
+			return this.getPendingWallGroup() != null;
 		if (!this.isCorrectWrongEnabled())
 			return false;
 		return this.isConnectionsTypeStage() ||
@@ -136,6 +202,8 @@ class GameState {
 	// What the player is being asked for, plus any extra spellings the game is
 	// willing to take (a puzzle may carry an "accepts" list).
 	getCurrentAnswers() {
+		if (this.stage == GameState.STAGE_WALL)
+			return this.getWallConnectionAnswers();
 		if (this.isConnectionsTypeStage()) {
 			const list = (this.stage == GameState.STAGE_SEQUENCES) ?
 				this.game.sequences : this.game.connections;
@@ -152,6 +220,11 @@ class GameState {
 			return [item.solution].concat(item.accepts || []);
 		}
 		return [];
+	}
+	// The solution of the puzzle in front of them, for the score log.
+	getCurrentSolutionText() {
+		const answers = this.getCurrentAnswers();
+		return answers.length > 0 ? answers[0] : '';
 	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
@@ -193,9 +266,21 @@ class GameState {
 			teams: { [teamId]: { score: { $set: newVal } } }
 		});
 	}
-	getIncScore(teamId, inc) {
+	getIncScore(teamId, inc, label) {
 		const score = (parseInt(this.teams[teamId].score) + inc).toString();
-		return this.getChangeScore(teamId, score);
+		const entry = {
+			team: teamId,
+			points: inc,
+			round: this.getStageName(this.stage) || '',
+			label: label || ''
+		};
+		return update(this.getChangeScore(teamId, score), {
+			scoreLog: { $push: [entry] }
+		});
+	}
+	// The points won so far, per team.
+	getTotals() {
+		return this.teams.map((t) => parseInt(t.score) || 0);
 	}
 	getTimeout() {
 		switch (this.stage) {
@@ -267,7 +352,8 @@ class GameState {
 				selected: { $set: [] },
 				found: { $set: [] },
 				wallPoints: { $set: 0 },
-				wrongGuessPenalty: { $set: null }
+				wrongGuessPenalty: { $set: null },
+				askedConnections: { $set: [] }
 			}
 		});
 	}
@@ -507,14 +593,15 @@ class GameState {
 				(changeTurn ? this.getChangeTurn() : this)
 				.getStopTimer()
 				.getIncScore(this.turn,
-					Mechanics.IndexToPoints(this.clueIndex)), {
+					Mechanics.IndexToPoints(this.clueIndex),
+					this.getCurrentSolutionText()), {
 				clueIndex: { $set: 3 },
 				isRevealed: { $set: true }
 			});
 		}
 		if (this.stage == GameState.STAGE_WALL) {
 			return update(this.getIncScore(this.turn,
-					(this.wall.wallPoints == 7) ? 3 : 1), {
+					(this.wall.wallPoints == 7) ? 3 : 1, 'group found'), {
 				isRevealed: { $set: true },
 				wall: {
 					wallPoints: { $set: this.wall.wallPoints + 1 }
@@ -522,7 +609,8 @@ class GameState {
 			});
 		}
 		if (this.stage == GameState.STAGE_VOWELS)
-			return update(this.getIncScore(this.turn, 1), {
+			return update(this.getIncScore(this.turn, 1,
+					this.getCurrentSolutionText()), {
 				isRevealed: { $set: true }
 			});
 		console.error(`unrecognized stage ${this.stage}`);
@@ -562,7 +650,8 @@ class GameState {
 				});
 			if (this.substage == GameState.SUBSTAGE_BUZZED)
 				return update(
-					this.getIncScore(this.turn, -1).getChangeTurn(), {
+					this.getIncScore(this.turn, -1,
+						'buzzed and wrong').getChangeTurn(), {
 					substage: { $set: GameState.SUBSTAGE_SECONDARY }
 				});
 			if (this.substage == GameState.SUBSTAGE_SECONDARY)
@@ -618,7 +707,7 @@ class GameState {
 			const done = found.length == 4;
 			return update(
 				(done ? this.getStopTimer() : this)
-				.getIncScore(this.turn, inc), {
+				.getIncScore(this.turn, inc, 'group found'), {
 				wall: {
 					selected: { $set: [] },
 					found: { $set: found },

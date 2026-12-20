@@ -69,7 +69,8 @@ function applyLauncherSettings(raw, stages, teams, skill) {
 // Which question is on screen, so a typed answer and its verdict can be dropped
 // when the question changes — and kept when the change was the check itself.
 function questionIdentity(game) {
-	return `${game.stage}:${game.puzzleIndex}:${game.clueIndex}:${game.substage}`;
+	return `${game.stage}:${game.puzzleIndex}:${game.clueIndex}` +
+		`:${game.substage}:${game.getPendingWallGroup()}`;
 }
 
 class GameUI extends Component {
@@ -93,6 +94,7 @@ class GameUI extends Component {
 			// the answer box (connections, sequences and vowels)
 			answerText: '',
 			answerVerdict: null,
+			showScores: false,
 		};
 
 		this.timerInput = React.createRef();
@@ -144,6 +146,9 @@ class GameUI extends Component {
 		this.handleAnswerChange = this.handleAnswerChange.bind(this);
 		this.handleAnswerKeyDown = this.handleAnswerKeyDown.bind(this);
 		this.handleAnswerCheck = this.handleAnswerCheck.bind(this);
+		this.handleAnswerSkip = this.handleAnswerSkip.bind(this);
+		this.handleEnterScores = this.handleEnterScores.bind(this);
+		this.handleExitScores = this.handleExitScores.bind(this);
 		this.handleUrlChange = this.handleUrlChange.bind(this);
 		this.handleUrlLoad = this.handleUrlLoad.bind(this);
 		this.handleFileLoad = this.handleFileLoad.bind(this);
@@ -309,6 +314,20 @@ class GameUI extends Component {
 		}
 	}
 
+	// Pass on this wall connection without answering it.
+	handleAnswerSkip(e) {
+		if (e && e.preventDefault)
+			e.preventDefault();
+		const game = this.state.game;
+		if (game.stage != GameState.STAGE_WALL)
+			return;
+		this.setState({
+			game: game.getWallConnectionSkip(),
+			answerText: '',
+			answerVerdict: null
+		});
+	}
+
 	// Grade what was typed and do what the host's tick or cross would have done:
 	// award the points if the answer is acceptable, otherwise pass the puzzle to
 	// the other team (head to head) or reveal it (one team).
@@ -319,6 +338,27 @@ class GameUI extends Component {
 		if (!game.isAnswerBoxEnabled())
 			return;
 		const given = this.state.answerText;
+		// On the wall the box is asking for the connection behind a group that
+		// has just been resolved, and the reward is a bonus rather than the
+		// points for the tiles.
+		if (game.stage == GameState.STAGE_WALL) {
+			const answers = game.getWallConnectionAnswers();
+			const ok = GameState.IsAnswerAcceptable(given, answers);
+			const bonus = game.getWallConnectionBonus();
+			const next = game.getWallConnectionCheck(given);
+			this.setState({
+				game: next,
+				answerText: '',
+				answerVerdict: {
+					ok,
+					message: ok ?
+						`Correct — ${bonus} bonus point${bonus == 1 ? '' : 's'}.`
+						: `Not it — it was: ${answers[0]}`,
+					for: questionIdentity(next)
+				}
+			});
+			return;
+		}
 		const ok = GameState.IsAnswerAcceptable(given, game.getCurrentAnswers());
 		// What the clue in front of them was worth — read before marking, which
 		// jumps the clue index to the end of the puzzle.
@@ -608,6 +648,79 @@ class GameUI extends Component {
 
 	// ------------------------------------------------------------------ render
 
+	handleEnterScores(e) {
+		e.target.blur();
+		this.setState({ showScores: true });
+	}
+	handleExitScores(e) {
+		if (e && e.target && e.target.blur)
+			e.target.blur();
+		this.setState({ showScores: false });
+	}
+
+	// The scoreboard: what each team has won, in the order they won it.
+	renderScores() {
+		const game = this.state.game;
+		const log = game.scoreLog || [];
+		const totals = game.getTotals();
+		const numTeams = game.getNumTeams();
+		const columns = [];
+		for (let i = 0; i < numTeams; i++) {
+			const entries = log.filter((e) => e.team == i);
+			columns.push(
+				<div className="col" key={i}>
+					<h5 className="mb-1">
+						{game.teams[i].name}
+						<span className="badge badge-info ml-2">{totals[i]}</span>
+					</h5>
+					{ (entries.length == 0) ? (
+						<p className="text-muted">Nothing yet.</p>
+					) : (
+						<ul className="list-unstyled mb-0">
+							{entries.map((e, j) => (
+								<li key={j} className="border-bottom py-1">
+									<small className="text-muted text-uppercase mr-2">
+										{STAGE_LABELS[e.round] || e.round}
+									</small>
+									{e.label ? <span>{e.label}</span> : null}
+									<span className={`ml-2 ${e.points < 0 ? 'text-danger' : 'text-success'}`}>
+										<b>{e.points > 0 ? `+${e.points}` : e.points}</b>
+									</span>
+								</li>
+							))}
+						</ul>
+					) }
+				</div>
+			);
+		}
+		return (
+			<div className="modal" style={{ display: 'block', overflowY: 'auto' }}>
+				<div className="modal-dialog modal-dialog-centered modal-lg" style={{
+					maxWidth: '900px'
+				}}>
+					<div className="modal-content" style={{
+						maxHeight: 'calc(100vh - 3rem)'
+					}}>
+						<div className="modal-header">
+							<h5 className="modal-title">Scores</h5>
+							<button type="button" className="close" onClick={this.handleExitScores}>
+								<span>&times;</span>
+							</button>
+						</div>
+						<div className="modal-body text-left" style={{ overflowY: 'auto' }}>
+							<div className="row">{columns}</div>
+						</div>
+						<div className="modal-footer">
+							<button type="button" className="btn btn-primary" onClick={this.handleExitScores}>
+								Close
+							</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		);
+	}
+
 	renderLauncher() {
 		const state = this.state;
 		const games = state.games;
@@ -615,7 +728,10 @@ class GameUI extends Component {
 		const available = state.availableStages || [];
 		const choices = state.stageChoices || [];
 		const gameList = games.length > 0 ? (
-			<div className="list-group mb-2">
+			<div className="list-group mb-2" style={{
+				maxHeight: '35vh',
+				overflowY: 'auto'
+			}}>
 				{games.map((g) => (
 					<button
 						key={g.file}
@@ -675,15 +791,19 @@ class GameUI extends Component {
 			</div>
 		)));
 		return (
-			<div className="modal" style={{ display: 'block' }}>
-				<div className="modal-dialog modal-dialog-centered modal-lg">
-					<div className="modal-content">
+			<div className="modal" style={{ display: 'block', overflowY: 'auto' }}>
+				<div className="modal-dialog modal-dialog-centered modal-lg" style={{
+					maxWidth: '900px'
+				}}>
+					<div className="modal-content" style={{
+						maxHeight: 'calc(100vh - 3rem)'
+					}}>
 						<div className="modal-header">
 							<h5 className="modal-title">Pi Connect</h5>
 							<a className="ml-auto" href="manual.html" target="_blank"
 								rel="noopener noreferrer">How to play</a>
 						</div>
-						<div className="modal-body text-left">
+						<div className="modal-body text-left" style={{ overflowY: 'auto' }}>
 							<h6>Game</h6>
 							{gameList}
 							<div className="row">
@@ -883,11 +1003,14 @@ class GameUI extends Component {
 		];
 		// The box goes once the puzzle is answered, but the verdict stays up so
 		// the team can see what they scored.
+		const isWallConnection = (game.stage == GameState.STAGE_WALL);
 		const answerBox = (!game.isAnswerBoxEnabled()) ? null : (
 			<React.Fragment>
 				<div className="col">
 					<input type="text" className="form-control"
-						placeholder="Type the answer, then press Enter or Check"
+						placeholder={isWallConnection ?
+							'Name the connection, then press Enter or Check' :
+							'Type the answer, then press Enter or Check'}
 						value={this.state.answerText}
 						onChange={this.handleAnswerChange}
 						onKeyDown={this.handleAnswerKeyDown}
@@ -899,6 +1022,14 @@ class GameUI extends Component {
 						Check
 					</button>
 				</div>
+				{ (!isWallConnection) ? null : (
+					<div className="col-auto ml-2">
+						<button type="button" className="btn btn-md btn-outline-secondary"
+							onClick={this.handleAnswerSkip}>
+							Skip
+						</button>
+					</div>
+				) }
 			</React.Fragment>
 		);
 		const answerBar = (answerBox == null &&
@@ -917,6 +1048,7 @@ class GameUI extends Component {
 				</div>
 			</div>
 		);
+		const scoresModal = this.state.showScores ? this.renderScores() : null;
 		const modal = this.state.showConfig ? [
 			this.renderLauncher(),
 			<div key="backdrop" className="modal-backdrop" style={{
@@ -932,6 +1064,7 @@ class GameUI extends Component {
 			height: '100%'
 		}}>
 			{modal}
+			{scoresModal}
 			<div className="row">
 				{teamCards}
 			</div>
@@ -965,6 +1098,11 @@ class GameUI extends Component {
 					<div className="btn-group mr-2">
 						<button type="button" className={`btn btn-md btn-info${game.isBackEnabled() ? '' : ' disabled'}`} onClick={this.handleBack}>
 							Back
+						</button>
+					</div>
+					<div className="btn-group mr-2">
+						<button type="button" className="btn btn-md btn-outline-secondary" onClick={this.handleEnterScores}>
+							Scores
 						</button>
 					</div>
 					<div className="btn-group flex-grow-1">

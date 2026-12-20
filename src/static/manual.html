@@ -111,6 +111,7 @@ enough and want to see the answers.</p>
   <tr><td class="btnname">Back</td><td>Abandons this puzzle and returns to the panel where you choose which puzzle to play next. On a wall it also passes the turn.</td></tr>
   <tr><td class="btnname">Config</td><td>Reopens the launcher: change the game, the rounds, the teams, the skill level — or start a different game altogether.</td></tr>
   <tr><td class="btnname">Turn</td><td>Swaps which team is playing. Only in a two-team game; the glowing card shows whose turn it is.</td></tr>
+  <tr><td class="btnname">Scores</td><td>What each team has won so far, round by round, with running totals. See <a href="#scores">Keeping score</a>.</td></tr>
   <tr><td class="btnname">Reveal</td><td>Shows the answer. On a wall it fills in every group you have not found yet (except on Hard, where it is not available until the wall is finished).</td></tr>
   <tr><td class="btnname">◄ ►</td><td>The two buzzer buttons, in a two-team vowel round: the first team to buzz presses their side, and the arrows decide who answers.</td></tr>
 </table>
@@ -170,6 +171,22 @@ and when they start counting, is the skill level.</p>
 </p>
 <div class="note"><p><strong>No host needed.</strong> Because the wall scores itself, it is the round to play when you just
 want to sit down and solve something. One team, one wall, no talking over the top of anyone.</p></div>
+
+<h2 id="connections">Naming the wall's connections</h2>
+<p>Every group the wall resolves &mdash; whether you found it yourself or it was filled in for you &mdash; is
+worth a bonus if you can say what the connection is. The moment a group locks, the box under the wall asks
+for it: type the connection and press <kbd>Enter</kbd> or <span class="btnname">Check</span>.</p>
+<p>The bonus is <strong>2 points</strong> a category. A game can change that with <code>wallCategoryBonus</code>
+in its file, and setting it to 0 turns the bonus off altogether.</p>
+<p>Nothing is lost by guessing: a wrong connection costs nothing, and <span class="btnname">Skip</span> moves
+the wall on to the next group if you would rather not be asked.</p>
+
+<h2 id="scores">Keeping score</h2>
+<p>The number on each team card is that team's running total. <span class="btnname">Scores</span> in the
+toolbar opens the full tally: every award in the order it happened, with the round it came from and what it
+was for. That is the record of how the game went, and where any lead came from.</p>
+<p>The totals on the team cards can still be typed over by hand if the host needs to correct one; the
+scoreboard records what the game itself awarded.</p>
 
 <h2>Connections and Sequences</h2>
 <p>Four clues and the one thing that links them. The clues are turned over one at a time with

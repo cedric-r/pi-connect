@@ -1915,8 +1915,12 @@ class GameState {
 			selected: [],
 			found: [],
 			wallPoints: 0,
-			wrongGuessPenalty: null
+			wrongGuessPenalty: null,
+			// groups whose connection has already been asked for
+			askedConnections: []
 		};
+		// every score change, in order: { team, points, round, label }
+		this.scoreLog = [];
 		this.chosen = [];
 	}
 	// How many teams are playing: 1 for a solo attempt at the puzzles, 2 for the
@@ -1931,6 +1935,66 @@ class GameState {
 				return 1;
 		}
 		return 2;
+	}
+	// ---- the wall's connections -------------------------------------------
+	// Once a group is resolved — found by the team, or filled in by Reveal —
+	// the wall asks for the connection behind it. Naming it is worth extra
+	// points, which meta.wallCategoryBonus can change (0 turns it off).
+	getWallConnectionBonus() {
+		const meta = this.game.meta || {};
+		if (meta.wallCategoryBonus == undefined)
+			return 2;
+		const bonus = Number(meta.wallCategoryBonus);
+		return isNaN(bonus) ? 2 : bonus;
+	}
+	// The resolved group whose connection has not been asked for yet, if any.
+	getPendingWallGroup() {
+		if (this.stage != GameState.STAGE_WALL ||
+				this.substage != GameState.SUBSTAGE_MAIN)
+			return null;
+		const asked = this.wall.askedConnections || [];
+		for (const group of this.wall.found) {
+			if (!asked.includes(group))
+				return group;
+		}
+		return null;
+	}
+	getWallConnectionAnswers() {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return [];
+		const wall = this.game.walls[this.puzzleIndex];
+		const resolved = wall ? wall.groups[group] : null;
+		if (!resolved)
+			return [];
+		return [resolved.solution].concat(resolved.accepts || []);
+	}
+	// Grade a named connection and, if it is acceptable, pay the bonus.
+	getWallConnectionCheck(text) {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return this;
+		const ok = GameState.IsAnswerAcceptable(text,
+			this.getWallConnectionAnswers());
+		const bonus = this.getWallConnectionBonus();
+		const paid = (ok && bonus > 0) ?
+			this.getIncScore(this.turn, bonus, 'connection named') : this;
+		return paid.getMarkWallConnection(group);
+	}
+	// Give up on this connection without answering it.
+	getWallConnectionSkip() {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return this;
+		return this.getMarkWallConnection(group);
+	}
+	getMarkWallConnection(group) {
+		const asked = (this.wall.askedConnections || []).slice(0);
+		if (!asked.includes(group))
+			asked.push(group);
+		return immutability_helper_default()()(this, {
+			wall: { askedConnections: { $set: asked } }
+		});
 	}
 	// The skill level in force. meta.skill names one of SKILL_LEVELS; anything
 	// missing or unrecognised falls back to the default rather than failing.
@@ -1949,6 +2013,8 @@ class GameState {
 	// the host's ear. The box is live exactly when the tick and cross are, and
 	// on those rounds only: a wall is clicked, not spelled.
 	isAnswerBoxEnabled() {
+		if (this.stage == GameState.STAGE_WALL)
+			return this.getPendingWallGroup() != null;
 		if (!this.isCorrectWrongEnabled())
 			return false;
 		return this.isConnectionsTypeStage() ||
@@ -1957,6 +2023,8 @@ class GameState {
 	// What the player is being asked for, plus any extra spellings the game is
 	// willing to take (a puzzle may carry an "accepts" list).
 	getCurrentAnswers() {
+		if (this.stage == GameState.STAGE_WALL)
+			return this.getWallConnectionAnswers();
 		if (this.isConnectionsTypeStage()) {
 			const list = (this.stage == GameState.STAGE_SEQUENCES) ?
 				this.game.sequences : this.game.connections;
@@ -1973,6 +2041,11 @@ class GameState {
 			return [item.solution].concat(item.accepts || []);
 		}
 		return [];
+	}
+	// The solution of the puzzle in front of them, for the score log.
+	getCurrentSolutionText() {
+		const answers = this.getCurrentAnswers();
+		return answers.length > 0 ? answers[0] : '';
 	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
@@ -2014,9 +2087,21 @@ class GameState {
 			teams: { [teamId]: { score: { $set: newVal } } }
 		});
 	}
-	getIncScore(teamId, inc) {
+	getIncScore(teamId, inc, label) {
 		const score = (parseInt(this.teams[teamId].score) + inc).toString();
-		return this.getChangeScore(teamId, score);
+		const entry = {
+			team: teamId,
+			points: inc,
+			round: this.getStageName(this.stage) || '',
+			label: label || ''
+		};
+		return immutability_helper_default()()(this.getChangeScore(teamId, score), {
+			scoreLog: { $push: [entry] }
+		});
+	}
+	// The points won so far, per team.
+	getTotals() {
+		return this.teams.map((t) => parseInt(t.score) || 0);
 	}
 	getTimeout() {
 		switch (this.stage) {
@@ -2088,7 +2173,8 @@ class GameState {
 				selected: { $set: [] },
 				found: { $set: [] },
 				wallPoints: { $set: 0 },
-				wrongGuessPenalty: { $set: null }
+				wrongGuessPenalty: { $set: null },
+				askedConnections: { $set: [] }
 			}
 		});
 	}
@@ -2328,14 +2414,15 @@ class GameState {
 				(changeTurn ? this.getChangeTurn() : this)
 				.getStopTimer()
 				.getIncScore(this.turn,
-					game_Mechanics.IndexToPoints(this.clueIndex)), {
+					game_Mechanics.IndexToPoints(this.clueIndex),
+					this.getCurrentSolutionText()), {
 				clueIndex: { $set: 3 },
 				isRevealed: { $set: true }
 			});
 		}
 		if (this.stage == GameState.STAGE_WALL) {
 			return immutability_helper_default()()(this.getIncScore(this.turn,
-					(this.wall.wallPoints == 7) ? 3 : 1), {
+					(this.wall.wallPoints == 7) ? 3 : 1, 'group found'), {
 				isRevealed: { $set: true },
 				wall: {
 					wallPoints: { $set: this.wall.wallPoints + 1 }
@@ -2343,7 +2430,8 @@ class GameState {
 			});
 		}
 		if (this.stage == GameState.STAGE_VOWELS)
-			return immutability_helper_default()()(this.getIncScore(this.turn, 1), {
+			return immutability_helper_default()()(this.getIncScore(this.turn, 1,
+					this.getCurrentSolutionText()), {
 				isRevealed: { $set: true }
 			});
 		console.error(`unrecognized stage ${this.stage}`);
@@ -2383,7 +2471,8 @@ class GameState {
 				});
 			if (this.substage == GameState.SUBSTAGE_BUZZED)
 				return immutability_helper_default()()(
-					this.getIncScore(this.turn, -1).getChangeTurn(), {
+					this.getIncScore(this.turn, -1,
+						'buzzed and wrong').getChangeTurn(), {
 					substage: { $set: GameState.SUBSTAGE_SECONDARY }
 				});
 			if (this.substage == GameState.SUBSTAGE_SECONDARY)
@@ -2439,7 +2528,7 @@ class GameState {
 			const done = found.length == 4;
 			return immutability_helper_default()()(
 				(done ? this.getStopTimer() : this)
-				.getIncScore(this.turn, inc), {
+				.getIncScore(this.turn, inc, 'group found'), {
 				wall: {
 					selected: { $set: [] },
 					found: { $set: found },
@@ -2702,7 +2791,7 @@ function applyLauncherSettings(raw, stages, teams, skill) {
 // Which question is on screen, so a typed answer and its verdict can be dropped
 // when the question changes — and kept when the change was the check itself.
 function questionIdentity(game) {
-  return "".concat(game.stage, ":").concat(game.puzzleIndex, ":").concat(game.clueIndex, ":").concat(game.substage);
+  return "".concat(game.stage, ":").concat(game.puzzleIndex, ":").concat(game.clueIndex) + ":".concat(game.substage, ":").concat(game.getPendingWallGroup());
 }
 var GameUI = /*#__PURE__*/function (_Component) {
   function GameUI(props) {
@@ -2729,7 +2818,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       urlInput: '',
       // the answer box (connections, sequences and vowels)
       answerText: '',
-      answerVerdict: null
+      answerVerdict: null,
+      showScores: false
     };
     _this.timerInput = /*#__PURE__*/(react_production_min_namespaceFn().createRef)();
     _this.teamNameChangeCallbacks = [];
@@ -2780,6 +2870,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleAnswerChange = _this.handleAnswerChange.bind(_this);
     _this.handleAnswerKeyDown = _this.handleAnswerKeyDown.bind(_this);
     _this.handleAnswerCheck = _this.handleAnswerCheck.bind(_this);
+    _this.handleAnswerSkip = _this.handleAnswerSkip.bind(_this);
+    _this.handleEnterScores = _this.handleEnterScores.bind(_this);
+    _this.handleExitScores = _this.handleExitScores.bind(_this);
     _this.handleUrlChange = _this.handleUrlChange.bind(_this);
     _this.handleUrlLoad = _this.handleUrlLoad.bind(_this);
     _this.handleFileLoad = _this.handleFileLoad.bind(_this);
@@ -2984,6 +3077,20 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }
     }
 
+    // Pass on this wall connection without answering it.
+  }, {
+    key: "handleAnswerSkip",
+    value: function handleAnswerSkip(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      var game = this.state.game;
+      if (game.stage != game_GameState.STAGE_WALL) return;
+      this.setState({
+        game: game.getWallConnectionSkip(),
+        answerText: '',
+        answerVerdict: null
+      });
+    }
+
     // Grade what was typed and do what the host's tick or cross would have done:
     // award the points if the answer is acceptable, otherwise pass the puzzle to
     // the other team (head to head) or reveal it (one team).
@@ -2994,6 +3101,25 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var game = this.state.game;
       if (!game.isAnswerBoxEnabled()) return;
       var given = this.state.answerText;
+      // On the wall the box is asking for the connection behind a group that
+      // has just been resolved, and the reward is a bonus rather than the
+      // points for the tiles.
+      if (game.stage == game_GameState.STAGE_WALL) {
+        var answers = game.getWallConnectionAnswers();
+        var _ok = game_GameState.IsAnswerAcceptable(given, answers);
+        var bonus = game.getWallConnectionBonus();
+        var _next = game.getWallConnectionCheck(given);
+        this.setState({
+          game: _next,
+          answerText: '',
+          answerVerdict: {
+            ok: _ok,
+            message: _ok ? "Correct \u2014 ".concat(bonus, " bonus point").concat(bonus == 1 ? '' : 's', ".") : "Not it \u2014 it was: ".concat(answers[0]),
+            "for": questionIdentity(_next)
+          }
+        });
+        return;
+      }
       var ok = game_GameState.IsAnswerAcceptable(given, game.getCurrentAnswers());
       // What the clue in front of them was worth — read before marking, which
       // jumps the clue index to the end of the puzzle.
@@ -3427,6 +3553,100 @@ var GameUI = /*#__PURE__*/function (_Component) {
 
     // ------------------------------------------------------------------ render
   }, {
+    key: "handleEnterScores",
+    value: function handleEnterScores(e) {
+      e.target.blur();
+      this.setState({
+        showScores: true
+      });
+    }
+  }, {
+    key: "handleExitScores",
+    value: function handleExitScores(e) {
+      if (e && e.target && e.target.blur) e.target.blur();
+      this.setState({
+        showScores: false
+      });
+    }
+
+    // The scoreboard: what each team has won, in the order they won it.
+  }, {
+    key: "renderScores",
+    value: function renderScores() {
+      var game = this.state.game;
+      var log = game.scoreLog || [];
+      var totals = game.getTotals();
+      var numTeams = game.getNumTeams();
+      var columns = [];
+      var _loop3 = function _loop3(i) {
+        var entries = log.filter(function (e) {
+          return e.team == i;
+        });
+        columns.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+          className: "col",
+          key: i
+        }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h5", {
+          className: "mb-1"
+        }, game.teams[i].name, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+          className: "badge badge-info ml-2"
+        }, totals[i])), entries.length == 0 ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+          className: "text-muted"
+        }, "Nothing yet.") : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("ul", {
+          className: "list-unstyled mb-0"
+        }, entries.map(function (e, j) {
+          return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("li", {
+            key: j,
+            className: "border-bottom py-1"
+          }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("small", {
+            className: "text-muted text-uppercase mr-2"
+          }, STAGE_LABELS[e.round] || e.round), e.label ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", null, e.label) : null, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+            className: "ml-2 ".concat(e.points < 0 ? 'text-danger' : 'text-success')
+          }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("b", null, e.points > 0 ? "+".concat(e.points) : e.points)));
+        }))));
+      };
+      for (var i = 0; i < numTeams; i++) {
+        _loop3(i);
+      }
+      return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "modal",
+        style: {
+          display: 'block',
+          overflowY: 'auto'
+        }
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "modal-dialog modal-dialog-centered modal-lg",
+        style: {
+          maxWidth: '900px'
+        }
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "modal-content",
+        style: {
+          maxHeight: 'calc(100vh - 3rem)'
+        }
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "modal-header"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h5", {
+        className: "modal-title"
+      }, "Scores"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "close",
+        onClick: this.handleExitScores
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", null, "\xD7"))), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "modal-body text-left",
+        style: {
+          overflowY: 'auto'
+        }
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "row"
+      }, columns)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "modal-footer"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-primary",
+        onClick: this.handleExitScores
+      }, "Close")))));
+    }
+  }, {
     key: "renderLauncher",
     value: function renderLauncher() {
       var _this6 = this;
@@ -3436,7 +3656,11 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var available = state.availableStages || [];
       var choices = state.stageChoices || [];
       var gameList = games.length > 0 ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-        className: "list-group mb-2"
+        className: "list-group mb-2",
+        style: {
+          maxHeight: '35vh',
+          overflowY: 'auto'
+        }
       }, games.map(function (g) {
         return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
           key: g.file,
@@ -3504,12 +3728,19 @@ var GameUI = /*#__PURE__*/function (_Component) {
       return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "modal",
         style: {
-          display: 'block'
+          display: 'block',
+          overflowY: 'auto'
         }
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-        className: "modal-dialog modal-dialog-centered modal-lg"
+        className: "modal-dialog modal-dialog-centered modal-lg",
+        style: {
+          maxWidth: '900px'
+        }
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-        className: "modal-content"
+        className: "modal-content",
+        style: {
+          maxHeight: 'calc(100vh - 3rem)'
+        }
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "modal-header"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h5", {
@@ -3520,7 +3751,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
         target: "_blank",
         rel: "noopener noreferrer"
       }, "How to play")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-        className: "modal-body text-left"
+        className: "modal-body text-left",
+        style: {
+          overflowY: 'auto'
+        }
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h6", null, "Game"), gameList, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
@@ -3724,12 +3958,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }, "\u2717")))];
       // The box goes once the puzzle is answered, but the verdict stays up so
       // the team can see what they scored.
+      var isWallConnection = game.stage == game_GameState.STAGE_WALL;
       var answerBox = !game.isAnswerBoxEnabled() ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)((react_production_min_namespaceFn().Fragment), null, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "col"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
         type: "text",
         className: "form-control",
-        placeholder: "Type the answer, then press Enter or Check",
+        placeholder: isWallConnection ? 'Name the connection, then press Enter or Check' : 'Type the answer, then press Enter or Check',
         value: this.state.answerText,
         onChange: this.handleAnswerChange,
         onKeyDown: this.handleAnswerKeyDown,
@@ -3742,7 +3977,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         type: "button",
         className: "btn btn-md btn-primary",
         onClick: this.handleAnswerCheck
-      }, "Check")));
+      }, "Check")), !isWallConnection ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "col-auto ml-2"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-md btn-outline-secondary",
+        onClick: this.handleAnswerSkip
+      }, "Skip")));
       var answerBar = answerBox == null && this.state.answerVerdict == null ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row no-gutters align-items-center mb-2"
       }, answerBox, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
@@ -3753,6 +3994,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }, !this.state.answerVerdict ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: this.state.answerVerdict.ok ? 'text-success' : 'text-danger'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("b", null, this.state.answerVerdict.message))));
+      var scoresModal = this.state.showScores ? this.renderScores() : null;
       var modal = this.state.showConfig ? [this.renderLauncher(), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         key: "backdrop",
         className: "modal-backdrop",
@@ -3767,7 +4009,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           padding: '20px 35px 10px 35px',
           height: '100%'
         }
-      }, modal, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, modal, scoresModal, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row"
       }, teamCards), panel, answerBar, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("footer", {
         className: ""
@@ -3811,6 +4053,12 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "btn btn-md btn-info".concat(game.isBackEnabled() ? '' : ' disabled'),
         onClick: this.handleBack
       }, "Back")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "btn-group mr-2"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-md btn-outline-secondary",
+        onClick: this.handleEnterScores
+      }, "Scores")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group flex-grow-1"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
