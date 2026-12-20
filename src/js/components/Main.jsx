@@ -730,6 +730,21 @@ class GameUI extends Component {
 			if (!Array.isArray(wall.perm) || wall.perm.length != 16)
 				wall.perm = Util.GetRandomPermutation(16);
 		}
+		// The vowels round invents its own spacing when it is read — a gap every
+		// few consonants — so two devices reading the same file would show
+		// different clues. Read it once here and write the clues into the spec,
+		// exactly as the wall layout is fixed, so the table shares one board.
+		if ((game.vowels || []).length > 0) {
+			const read = new GameState(parseGame(game)).game.vowels;
+			game.vowels = read.map((item) => ({
+				desc: item.desc,
+				data: item.data.map((word) => ({
+					clue: word.clue,
+					solution: word.solution,
+					accepts: word.accepts || []
+				}))
+			}));
+		}
 		return game;
 	}
 
@@ -899,6 +914,20 @@ class GameUI extends Component {
 			});
 	}
 
+	// Who may buzz. The vowels round is a race between the teams, so holding
+	// the controls has nothing to do with it: either team at the table may
+	// press, and the table decides which of them got there first. A game
+	// master and a watcher do not buzz.
+	canBuzz() {
+		const live = this.state.live;
+		if (!live)
+			return true;
+		const game = this.state.game;
+		if (!game || !game.isLeftRightEnabled())
+			return false;
+		return live.role === 'team0' || live.role === 'team1';
+	}
+
 	// Apply an action to the game in front of us — whether we just made it or
 	// heard it from the table.
 	applyAction(name, args) {
@@ -925,8 +954,8 @@ class GameUI extends Component {
 	// controls, so it passes on either right.
 	play(name, args) {
 		const marking = (name == 'answer' || name == 'connection');
-		const allowed = marking ?
-			(this.canAct() || this.canJudge()) : this.canAct();
+		const allowed = (name == 'buzz') ? this.canBuzz() : (marking ?
+			(this.canAct() || this.canJudge()) : this.canAct());
 		if (!allowed)
 			return;
 		if (!this.state.live) {
@@ -1499,7 +1528,7 @@ class GameUI extends Component {
 			: null;
 
 		const correctWrongDisabled = !game.isCorrectWrongEnabled() || judgeBlocked;
-		const leftRightDisabled = !game.isLeftRightEnabled() || judgeBlocked;
+		const leftRightDisabled = !game.isLeftRightEnabled() || !this.canBuzz();
 		const buzzButtons = (numTeams > 1 &&
 			stage == GameState.STAGE_VOWELS && (
 				substage == GameState.SUBSTAGE_CATEGORY ||

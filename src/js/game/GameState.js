@@ -85,7 +85,10 @@ class GameState {
 		this.timer = new TimerUI(0);
 		this.turn = 0;
 		this.stage = this.getDefaultStage();
-		this.substage = GameState.SUBSTAGE_CHOOSE;
+		// The vowels round has no chooser — its first screen is the category,
+		// which is what the host reads out — so a game that is only the vowels
+		// must open there. Every other round opens on its board.
+		this.substage = GameState.GetOpeningSubstage(this.stage);
 		this.puzzleIndex = 0;
 		this.clueIndex = 0;
 		this.isRevealed = false;
@@ -271,6 +274,12 @@ class GameState {
 			return false;
 		return this.getTimeout() != 0 && this.timer.isExpired();
 	}
+	// The screen a round opens on: the vowels round announces its category
+	// first, and every other round opens on its board of puzzles.
+	static GetOpeningSubstage(stage) {
+		return (stage == GameState.STAGE_VOWELS) ?
+			GameState.SUBSTAGE_CATEGORY : GameState.SUBSTAGE_CHOOSE;
+	}
 	// The round on screen, finished: every puzzle in it has been played.
 	isStageComplete() {
 		const stage = this.getAllStages().find((s) => s.id == this.stage);
@@ -446,7 +455,8 @@ class GameState {
 			},
 			turn: { $set: 0 },
 			stage: { $set: this.getDefaultStage() },
-			substage: { $set: GameState.SUBSTAGE_CHOOSE },
+			substage: { $set: GameState.GetOpeningSubstage(
+				this.getDefaultStage()) },
 			chosen: { $set: [] }
 		});
 	}

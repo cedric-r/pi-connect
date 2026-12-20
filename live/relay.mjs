@@ -341,6 +341,24 @@ async function action(req, res) {
 		}
 		return sendJson(res, 200, { seq: moved.seq });
 	}
+	// A buzz is a race between the teams rather than a move by whoever holds
+	// the controls, so either team at the table may send one: whichever the
+	// relay hears first takes the question, and the game itself refuses a buzz
+	// that the round does not allow.
+	if (String(body.action || '') === 'buzz') {
+		const client = room.clients.get(body.id);
+		if (!client || (client.role !== 'team0' && client.role !== 'team1')) {
+			log(`table ${room.code}: ${body.id} may not buzz`);
+			return sendJson(res, 403, { error: 'not yours to buzz' });
+		}
+		const result = room.act(client, 'buzz', body.args || []);
+		if (result.error) {
+			log(`table ${room.code}: refused buzz from ${client.role}` +
+				` — ${result.error}`);
+			return sendJson(res, 409, { error: result.error });
+		}
+		return sendJson(res, 200, { seq: result.seq });
+	}
 	const who = room.mayAct(body.id);
 	if (!who) {
 		log(`table ${room.code}: ${body.id} is not allowed to play`);
