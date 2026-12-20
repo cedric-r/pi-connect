@@ -1999,6 +1999,15 @@ class GameState {
 			wall: { askedConnections: { $set: asked } }
 		});
 	}
+	// ---- who marks the answers --------------------------------------------
+	// A game either has a game master, who approves answers with the tick and
+	// cross, or it is automatic: those buttons are hidden and the typed answer
+	// is the only way to answer, so no team marks its own work. meta.gm picks;
+	// the default is a game master, which is how every game behaved before.
+	hasGameMaster() {
+		const meta = this.game.meta || {};
+		return (meta.gm == undefined) ? true : !!meta.gm;
+	}
 	// The skill level in force. meta.skill names one of SKILL_LEVELS; anything
 	// missing or unrecognised falls back to the default rather than failing.
 	getSkillName() {
@@ -2780,6 +2789,7 @@ function Main_setPrototypeOf(t, e) { return Main_setPrototypeOf = Object.setProt
 
 
 
+
 var Main_BUZZ_TEST_TIMEOUT = (/* unused pure expression or super */ null && (0.2 * 1000));
 var STAGE_LABELS = {
   connections: 'Connections',
@@ -2814,8 +2824,11 @@ function normaliseStage(name) {
 // Shallow-copy a raw game file with the launcher's stage/team/skill choices
 // folded into its meta, so the rest of the app can stay unaware of how it was
 // started.
-function applyLauncherSettings(raw, stages, teams, skill) {
+function applyLauncherSettings(raw, stages, teams, skill, gm) {
   var meta = Object.assign({}, raw.meta);
+  if (gm === true || gm === false) {
+    meta.gm = gm;
+  }
   if (Array.isArray(stages)) {
     meta.stages = stages.slice(0);
   }
@@ -2860,6 +2873,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       teamChoice: 2,
       skillChoice: null,
       // null = whatever the game file asks for
+      gmChoice: null,
+      // null = whatever the game file asks for
       urlInput: '',
       // the answer box (connections, sequences and vowels)
       answerText: '',
@@ -2868,7 +2883,12 @@ var GameUI = /*#__PURE__*/function (_Component) {
       // the game being played, so a finished one can hand over
       currentGameFile: null,
       currentGameName: null,
-      notice: null
+      notice: null,
+      // a live table, when this device is part of one
+      live: null,
+      liveCode: '',
+      liveRole: 'gm',
+      liveError: null
     };
     _this.timerInput = /*#__PURE__*/(react_production_min_namespaceFn().createRef)();
     _this.teamNameChangeCallbacks = [];
@@ -2890,6 +2910,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     }
     _this.gamepadsPrev = [];
     _this.isAdvancing = false;
+    _this.liveSource = null;
     _this.handleCoinToss = _this.handleCoinToss.bind(_this);
     _this.onFrame = _this.onFrame.bind(_this);
     _this.handleWallClick = _this.handleWallClick.bind(_this);
@@ -2917,11 +2938,17 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleStageToggle = _this.handleStageToggle.bind(_this);
     _this.handleTeamChoice = _this.handleTeamChoice.bind(_this);
     _this.handleSkillChoice = _this.handleSkillChoice.bind(_this);
+    _this.handleGmChoice = _this.handleGmChoice.bind(_this);
     _this.handleAnswerChange = _this.handleAnswerChange.bind(_this);
     _this.handleAnswerKeyDown = _this.handleAnswerKeyDown.bind(_this);
     _this.handleAnswerCheck = _this.handleAnswerCheck.bind(_this);
     _this.handleAnswerSkip = _this.handleAnswerSkip.bind(_this);
     _this.advanceToNextGame = _this.advanceToNextGame.bind(_this);
+    _this.handleLiveCode = _this.handleLiveCode.bind(_this);
+    _this.handleLiveRole = _this.handleLiveRole.bind(_this);
+    _this.startLiveTable = _this.startLiveTable.bind(_this);
+    _this.joinLiveTable = _this.joinLiveTable.bind(_this);
+    _this.leaveLiveTable = _this.leaveLiveTable.bind(_this);
     _this.handleEnterScores = _this.handleEnterScores.bind(_this);
     _this.handleExitScores = _this.handleExitScores.bind(_this);
     _this.handleUrlChange = _this.handleUrlChange.bind(_this);
@@ -3019,12 +3046,14 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var teamsParam = params.get('teams');
       var solo = params.get('solo');
       var skillParam = (params.get('skill') || '').trim().toLowerCase();
+      var gmParam = (params.get('gm') || '').trim().toLowerCase();
       this.deepLink = {
         stages: stagesParam ? stagesParam.split(',').map(function (s) {
           return s.trim();
         }) : null,
         teams: teamsParam === '1' || solo === '1' || solo === 'true' ? 1 : teamsParam === '2' ? 2 : null,
         skill: game_GameState.SKILL_ORDER.includes(skillParam) ? skillParam : null,
+        gm: gmParam === '0' || gmParam === 'auto' || gmParam === 'false' ? false : gmParam === '1' || gmParam === 'true' ? true : null,
         game: params.get('game')
       };
       if (this.deepLink.game) this.loadGameRaw(this.deepLink.game, this.deepLink.game);
@@ -3041,6 +3070,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var stages = available;
       var teams = probe.getNumTeams();
       var skill = null;
+      var gm = null;
       if (this.deepLink) {
         if (Array.isArray(this.deepLink.stages)) {
           var wanted = this.deepLink.stages.map(normaliseStage).filter(function (s) {
@@ -3050,6 +3080,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
         if (this.deepLink.teams) teams = this.deepLink.teams;
         if (this.deepLink.skill) skill = this.deepLink.skill;
+        if (this.deepLink.gm != null) gm = this.deepLink.gm;
       }
       return {
         pending: {
@@ -3061,7 +3092,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         availableStages: available,
         stageChoices: stages,
         teamChoice: teams,
-        skillChoice: skill
+        skillChoice: skill,
+        gmChoice: gm
       };
     }
   }, {
@@ -3123,6 +3155,14 @@ var GameUI = /*#__PURE__*/function (_Component) {
         skillChoice: value === '' ? null : value
       });
     }
+  }, {
+    key: "handleGmChoice",
+    value: function handleGmChoice(e) {
+      var value = e.target.value;
+      this.setState({
+        gmChoice: value === '' ? null : value === '1'
+      });
+    }
 
     // --------------------------------------------------------- the answer box
   }, {
@@ -3150,10 +3190,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var game = this.state.game;
       if (game.stage != game_GameState.STAGE_WALL) return;
       this.setState({
-        game: game.getWallConnectionSkip(),
         answerText: '',
         answerVerdict: null
       });
+      this.play('skipConnection');
     }
 
     // Grade what was typed and do what the host's tick or cross would have done:
@@ -3173,16 +3213,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         var answers = game.getWallConnectionAnswers();
         var _ok = game_GameState.IsAnswerAcceptable(given, answers);
         var bonus = game.getWallConnectionBonus();
-        var _next = game.getWallConnectionCheck(given);
-        this.setState({
-          game: _next,
-          answerText: '',
-          answerVerdict: {
-            ok: _ok,
-            message: _ok ? "Correct \u2014 ".concat(bonus, " bonus point").concat(bonus == 1 ? '' : 's', ".") : "Not it \u2014 it was: ".concat(answers[0]),
-            "for": questionIdentity(_next)
-          }
-        });
+        var _message = _ok ? "Correct \u2014 ".concat(bonus, " bonus point").concat(bonus == 1 ? '' : 's', ".") : "Not it \u2014 it was: ".concat(answers[0]);
+        this.play('connection', [given, _ok, _message]);
         return;
       }
       var ok = game_GameState.IsAnswerAcceptable(given, game.getCurrentAnswers());
@@ -3191,17 +3223,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var points = game.isConnectionsTypeStage() ? game_Mechanics.IndexToPoints(game.clueIndex) : 1;
       var twoTeams = game.getNumTeams() > 1;
       var passes = twoTeams && (game.substage == game_GameState.SUBSTAGE_MAIN || game.substage == game_GameState.SUBSTAGE_BUZZED);
-      var next = ok ? game.getCorrect() : game.getWrong();
       var message = ok ? "Correct \u2014 ".concat(points, " point").concat(points == 1 ? '' : 's', ".") : passes ? 'Not it — over to the other team.' : 'Not it.';
-      this.setState({
-        game: next,
-        answerText: '',
-        answerVerdict: {
-          ok: ok,
-          message: message,
-          "for": questionIdentity(next)
-        }
-      });
+      this.play('answer', [given, ok, message]);
     }
   }, {
     key: "handleUrlChange",
@@ -3246,7 +3269,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       // Only pin meta.stages when the host has narrowed the rounds; leaving it
       // off keeps the file's own meta intact.
       var stages = state.stageChoices && state.stageChoices.length > 0 && state.stageChoices.length < available.length ? state.stageChoices : null;
-      var withMeta = applyLauncherSettings(raw, stages, state.teamChoice, state.skillChoice);
+      var withMeta = applyLauncherSettings(raw, stages, state.teamChoice, state.skillChoice, state.gmChoice);
       this.setState({
         game: new game_GameState(parseGame(withMeta)),
         showConfig: false,
@@ -3400,24 +3423,12 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "handleWallClick",
     value: function handleWallClick(index) {
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getWallClick(index)
-          }
-        });
-      });
+      this.play('wallClick', [index]);
     }
   }, {
     key: "handleChooseClick",
     value: function handleChooseClick(index) {
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getChoose(index)
-          }
-        });
-      });
+      this.play('choose', [index]);
     }
   }, {
     key: "handleTimerChange",
@@ -3425,158 +3436,80 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var newVal = e.target.value;
       var isValid = game_TimerUI.ParseText(newVal) != null;
       e.target.setCustomValidity(isValid ? '' : 'Bad timer value.');
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getChangeTimer(newVal)
-          }
-        });
-      });
+      if (isValid) this.play('timer', [newVal]);
     }
   }, {
     key: "handleTimerStart",
     value: function handleTimerStart(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getStartTimer()
-          }
-        });
-      });
+      this.play('startTimer');
     }
   }, {
     key: "handleTimerStop",
     value: function handleTimerStop(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getStopTimer()
-          }
-        });
-      });
+      this.play('stopTimer');
     }
   }, {
     key: "handleTimerReset",
     value: function handleTimerReset(e) {
       e.target.blur();
       this.timerInput.current.setCustomValidity('');
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getResetTimer()
-          }
-        });
-      });
+      this.play('resetTimer');
     }
   }, {
     key: "handlePrev",
     value: function handlePrev(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getPrev()
-          }
-        });
-      });
+      this.play('prev');
     }
   }, {
     key: "handleNext",
     value: function handleNext(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getNext()
-          }
-        });
-      });
+      this.play('next');
     }
   }, {
     key: "handleBack",
     value: function handleBack(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getBack()
-          }
-        });
-      });
+      this.play('back');
     }
   }, {
     key: "handleCorrect",
     value: function handleCorrect(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getCorrect()
-          }
-        });
-      });
+      this.play('correct');
     }
   }, {
     key: "handleWrong",
     value: function handleWrong(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getWrong()
-          }
-        });
-      });
+      this.play('wrong');
     }
   }, {
     key: "handleLeft",
     value: function handleLeft(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getBuzz(0)
-          }
-        });
-      });
+      this.play('buzz', [0]);
     }
   }, {
     key: "handleRight",
     value: function handleRight(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getBuzz(1)
-          }
-        });
-      });
+      this.play('buzz', [1]);
     }
   }, {
     key: "handleTurn",
     value: function handleTurn(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getTurn()
-          }
-        });
-      });
+      this.play('turn');
     }
   }, {
     key: "handleReveal",
     value: function handleReveal(e) {
       e.target.blur();
-      this.setState(function (state) {
-        return immutability_helper_default()()(state, {
-          game: {
-            $set: state.game.getReveal()
-          }
-        });
-      });
+      this.play('reveal');
     }
   }, {
     key: "handleExitConfig",
@@ -3664,6 +3597,383 @@ var GameUI = /*#__PURE__*/function (_Component) {
         });
       })["catch"](function () {
         _this6.isAdvancing = false;
+      });
+    }
+
+    // ------------------------------------------------------------- live tables
+  }, {
+    key: "handleLiveCode",
+    value: function handleLiveCode(e) {
+      this.setState({
+        liveCode: e.target.value.toUpperCase()
+      });
+    }
+  }, {
+    key: "handleLiveRole",
+    value: function handleLiveRole(e) {
+      this.setState({
+        liveRole: e.target.value
+      });
+    }
+
+    // The file everyone at the table plays: the same one, with the shuffles off
+    // and each wall's layout fixed, so every device deals the same board.
+  }, {
+    key: "sharedGame",
+    value: function sharedGame(raw) {
+      var game = JSON.parse(JSON.stringify(raw));
+      game.meta = game.meta || {};
+      game.meta.disableShuffleConnections = true;
+      game.meta.disableShuffleSequences = true;
+      game.meta.disableShuffleWalls = true;
+      if (this.state.gmChoice === true || this.state.gmChoice === false) game.meta.gm = this.state.gmChoice;
+      var _iterator2 = Main_createForOfIteratorHelper(game.walls || []),
+        _step2;
+      try {
+        for (_iterator2.s(); !(_step2 = _iterator2.n()).done;) {
+          var wall = _step2.value;
+          if (!Array.isArray(wall.perm) || wall.perm.length != 16) wall.perm = js_Util.GetRandomPermutation(16);
+        }
+      } catch (err) {
+        _iterator2.e(err);
+      } finally {
+        _iterator2.f();
+      }
+      return game;
+    }
+  }, {
+    key: "livePost",
+    value: function livePost(path, body) {
+      return fetch(path, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      }).then(function (resp) {
+        return resp.json()["catch"](function () {
+          return {};
+        });
+      })["catch"](function () {
+        return {
+          error: 'the table server did not answer'
+        };
+      });
+    }
+
+    // Open the stream and wire the four things a room says.
+  }, {
+    key: "connectLive",
+    value: function connectLive(live) {
+      var _this7 = this;
+      if (this.liveSource) {
+        this.liveSource.close();
+        this.liveSource = null;
+      }
+      var url = '/live/events?room=' + encodeURIComponent(live.room) + '&id=' + encodeURIComponent(live.id || '') + '&role=' + encodeURIComponent(live.role);
+      var source = new EventSource(url);
+      this.liveSource = source;
+      var merge = function merge(fields) {
+        _this7.setState(function (state) {
+          return state.live ? immutability_helper_default()()(state, {
+            live: {
+              $merge: fields
+            }
+          }) : null;
+        });
+      };
+      source.addEventListener('hello', function (e) {
+        var data = JSON.parse(e.data);
+        merge({
+          id: data.id,
+          role: data.role,
+          controller: data.controller,
+          gmRole: data.gmRole,
+          connected: true
+        });
+      });
+      source.addEventListener('roster', function (e) {
+        var data = JSON.parse(e.data);
+        merge({
+          controller: data.controller,
+          gmRole: data.gmRole,
+          roles: data.roles
+        });
+      });
+      source.addEventListener('game', function (e) {
+        if (_this7.state.live && _this7.state.live.host) return; // already playing it here
+        var game = new game_GameState(parseGame(JSON.parse(e.data)));
+        _this7.setState({
+          game: game,
+          showConfig: false
+        });
+      });
+      source.addEventListener('action', function (e) {
+        var data = JSON.parse(e.data);
+        _this7.applyAction(data.action, data.args);
+      });
+      source.onerror = function () {
+        return merge({
+          connected: false
+        });
+      };
+    }
+
+    // At a live table only whoever holds the controls may play; everyone else is
+    // watching. On your own, of course you may.
+  }, {
+    key: "canAct",
+    value: function canAct() {
+      var live = this.state.live;
+      if (!live) return true;
+      if (live.role === live.controller) return true;
+      if (live.gmRole && live.role === live.gmRole) return true;
+      return false;
+    }
+
+    // The host keeps the table pointing at whoever should have the controls: the
+    // game master if there is one, otherwise the team whose turn it is.
+  }, {
+    key: "publishControl",
+    value: function publishControl(game) {
+      var _this8 = this;
+      var live = this.state.live;
+      if (!live || !live.host || !live.connected) return;
+      var g = game || this.state.game;
+      var want = g.hasGameMaster() ? live.gmRole || 'gm' : g.turn === 0 ? 'team0' : 'team1';
+      if (want === live.controller) return;
+      this.livePost('/live/control', {
+        room: live.room,
+        id: live.id,
+        to: want
+      }).then(function (body) {
+        if (body && body.controller) _this8.setState(function (state) {
+          return state.live ? immutability_helper_default()()(state, {
+            live: {
+              $merge: {
+                controller: body.controller
+              }
+            }
+          }) : null;
+        });
+      });
+    }
+
+    // Apply an action to the game in front of us — whether we just made it or
+    // heard it from the table.
+  }, {
+    key: "applyAction",
+    value: function applyAction(name, args) {
+      args = args || [];
+      var game = this.state.game;
+      var next = null;
+      switch (name) {
+        case 'choose':
+          next = game.getChoose(args[0]);
+          break;
+        case 'correct':
+          next = game.getCorrect();
+          break;
+        case 'wrong':
+          next = game.getWrong();
+          break;
+        case 'next':
+          next = game.getNext();
+          break;
+        case 'prev':
+          next = game.getPrev();
+          break;
+        case 'back':
+          next = game.getBack();
+          break;
+        case 'turn':
+          next = game.getTurn();
+          break;
+        case 'reveal':
+          next = game.getReveal();
+          break;
+        case 'buzz':
+          next = game.getBuzz(args[0]);
+          break;
+        case 'wallClick':
+          next = game.getWallClick(args[0]);
+          break;
+        case 'startTimer':
+          next = game.getStartTimer();
+          break;
+        case 'stopTimer':
+          next = game.getStopTimer();
+          break;
+        case 'resetTimer':
+          next = game.getResetTimer();
+          break;
+        case 'timer':
+          next = game.getChangeTimer(String(args[0]));
+          break;
+        case 'skipConnection':
+          next = game.getWallConnectionSkip();
+          break;
+        case 'answer':
+          {
+            var ok = args[1],
+              message = args[2];
+            next = ok ? game.getCorrect() : game.getWrong();
+            this.setState({
+              game: next,
+              answerText: '',
+              answerVerdict: {
+                ok: ok,
+                message: message,
+                "for": questionIdentity(next)
+              }
+            });
+            this.publishControl(next);
+            return;
+          }
+        case 'connection':
+          {
+            var _ok2 = args[1],
+              _message2 = args[2];
+            next = game.getWallConnectionCheck(String(args[0]));
+            this.setState({
+              game: next,
+              answerText: '',
+              answerVerdict: {
+                ok: _ok2,
+                message: _message2,
+                "for": questionIdentity(next)
+              }
+            });
+            this.publishControl(next);
+            return;
+          }
+        default:
+          return;
+      }
+      this.setState({
+        game: next
+      });
+      this.publishControl(next);
+    }
+
+    // Every control does the same two things: work out the next state, and — at a
+    // live table — have everyone else do the same.
+  }, {
+    key: "play",
+    value: function play(name, args) {
+      var _this9 = this;
+      if (!this.canAct()) return;
+      if (!this.state.live) {
+        this.applyAction(name, args);
+        return;
+      }
+      var live = this.state.live;
+      this.livePost('/live/action', {
+        room: live.room,
+        id: live.id,
+        action: name,
+        args: args || []
+      }).then(function (body) {
+        if (body && body.error) {
+          _this9.setState({
+            liveError: body.error
+          });
+          return;
+        }
+        _this9.applyAction(name, args);
+      });
+    }
+  }, {
+    key: "startLiveTable",
+    value: function startLiveTable(e) {
+      var _this0 = this;
+      if (e && e.preventDefault) e.preventDefault();
+      var state = this.state;
+      var raw = state.pending ? state.pending.raw : SampleGame;
+      var shared = this.sharedGame(raw);
+      this.setState({
+        liveError: null
+      });
+      this.livePost('/live/create', {
+        game: shared,
+        role: state.liveRole
+      }).then(function (body) {
+        if (!body || !body.room) {
+          _this0.setState({
+            liveError: body && body.error || 'could not open a table'
+          });
+          return;
+        }
+        var live = {
+          room: body.room,
+          id: body.id,
+          role: body.role,
+          controller: body.controller,
+          gmRole: body.gmRole,
+          host: true,
+          connected: false,
+          roles: {}
+        };
+        _this0.setState({
+          live: live
+        });
+        _this0.connectLive(live);
+        var available = new game_GameState(parseGame(shared)).getEnabledStages().map(function (s) {
+          return s.name;
+        });
+        var stages = state.stageChoices && state.stageChoices.length > 0 && state.stageChoices.length < available.length ? state.stageChoices : null;
+        var withMeta = applyLauncherSettings(shared, stages, state.teamChoice, state.skillChoice, state.gmChoice);
+        var game = new game_GameState(parseGame(withMeta));
+        _this0.setState({
+          game: game,
+          showConfig: false,
+          currentGameFile: state.pending ? state.pending.file : null,
+          currentGameName: state.pending ? state.pending.name : null,
+          notice: {
+            text: 'Live table ' + body.room + ' — the others join with that code.',
+            "for": questionIdentity(game)
+          }
+        });
+      });
+    }
+  }, {
+    key: "joinLiveTable",
+    value: function joinLiveTable(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      var code = (this.state.liveCode || '').trim().toUpperCase();
+      if (!code) {
+        this.setState({
+          liveError: 'Give the code shown on the other device.'
+        });
+        return;
+      }
+      var live = {
+        room: code,
+        id: null,
+        role: this.state.liveRole,
+        controller: null,
+        gmRole: null,
+        host: false,
+        connected: false,
+        roles: {}
+      };
+      this.setState({
+        live: live,
+        liveError: null
+      });
+      this.connectLive(live);
+    }
+  }, {
+    key: "leaveLiveTable",
+    value: function leaveLiveTable(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      if (this.liveSource) {
+        this.liveSource.close();
+        this.liveSource = null;
+      }
+      this.setState({
+        live: null,
+        liveError: null
       });
     }
 
@@ -3765,7 +4075,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "renderLauncher",
     value: function renderLauncher() {
-      var _this7 = this;
+      var _this1 = this;
       var state = this.state;
       var games = state.games;
       var pendingName = state.pending ? state.pending.name : null;
@@ -3784,7 +4094,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           "data-file": g.file,
           "data-name": g.name,
           className: "list-group-item list-group-item-action".concat(pendingName === g.name ? ' active' : ''),
-          onClick: _this7.handlePickGame
+          onClick: _this1.handlePickGame
         }, g.name, g.description ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("small", {
           className: "d-block text-muted"
         }, g.description) : null);
@@ -3801,7 +4111,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           id: "stage-".concat(s),
           "data-stage": s,
           checked: choices.includes(s),
-          onChange: _this7.handleStageToggle
+          onChange: _this1.handleStageToggle
         }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
           className: "form-check-label",
           htmlFor: "stage-".concat(s)
@@ -3810,6 +4120,50 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var fileSkill = state.pending && state.pending.raw && state.pending.raw.meta ? state.pending.raw.meta.skill : null;
       var effectiveSkillName = state.skillChoice || (game_GameState.SKILL_ORDER.includes(fileSkill) ? fileSkill : game_GameState.DEFAULT_SKILL);
       var effectiveSkill = game_GameState.SKILL_LEVELS[effectiveSkillName];
+      var fileGm = state.pending && state.pending.raw && state.pending.raw.meta && state.pending.raw.meta.gm !== undefined ? !!state.pending.raw.meta.gm : null;
+      var gmBoxes = [/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "form-check form-check-inline",
+        key: "file"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        className: "form-check-input",
+        type: "radio",
+        name: "gm",
+        id: "gm-file",
+        value: "",
+        checked: state.gmChoice == null,
+        onChange: this.handleGmChoice
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+        className: "form-check-label",
+        htmlFor: "gm-file"
+      }, "As the game file asks")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "form-check form-check-inline",
+        key: "yes"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        className: "form-check-input",
+        type: "radio",
+        name: "gm",
+        id: "gm-yes",
+        value: "1",
+        checked: state.gmChoice === true,
+        onChange: this.handleGmChoice
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+        className: "form-check-label",
+        htmlFor: "gm-yes"
+      }, "With a game master")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "form-check form-check-inline",
+        key: "no"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        className: "form-check-input",
+        type: "radio",
+        name: "gm",
+        id: "gm-no",
+        value: "0",
+        checked: state.gmChoice === false,
+        onChange: this.handleGmChoice
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+        className: "form-check-label",
+        htmlFor: "gm-no"
+      }, "Automatic \u2014 no game master"))];
       var skillBoxes = [/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "form-check form-check-inline",
         key: "file"
@@ -3835,7 +4189,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           id: "skill-".concat(name),
           value: name,
           checked: state.skillChoice === name,
-          onChange: _this7.handleSkillChoice
+          onChange: _this1.handleSkillChoice
         }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
           className: "form-check-label",
           htmlFor: "skill-".concat(name)
@@ -3936,11 +4290,101 @@ var GameUI = /*#__PURE__*/function (_Component) {
         htmlFor: "teams-2"
       }, "Two teams (head to head)")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h6", {
         className: "mt-3"
+      }, "Game master"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "text-muted mb-1"
+      }, "With a game master, they approve each answer with the tick and cross. Without one the game is automatic: those buttons are hidden and the typed answer is what counts."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", null, gmBoxes), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "mb-1"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, state.gmChoice == null ? fileGm === false ? 'Automatic' : 'With a game master' : state.gmChoice ? 'With a game master' : 'Automatic')), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h6", {
+        className: "mt-3"
       }, "Skill level"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
         className: "text-muted mb-1"
       }, "Sets the wall's clock, how many wrong guesses it allows and whether Reveal may finish it."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", null, skillBoxes), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
         className: "mb-1"
-      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, effectiveSkill.label), ": ", effectiveSkill.blurb), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("hr", null), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, effectiveSkill.label), ": ", effectiveSkill.blurb), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h6", {
+        className: "mt-3"
+      }, "Live table"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "text-muted mb-1"
+      }, "Two devices, one game. One opens the table and reads out the code; the other joins with it. Whoever holds the controls plays \u2014 everyone else watches, in step, as it happens."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "form-check form-check-inline"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        className: "form-check-input",
+        type: "radio",
+        name: "liveRole",
+        id: "live-gm",
+        value: "gm",
+        checked: state.liveRole === 'gm',
+        onChange: this.handleLiveRole
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+        className: "form-check-label",
+        htmlFor: "live-gm"
+      }, "Game master")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "form-check form-check-inline"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        className: "form-check-input",
+        type: "radio",
+        name: "liveRole",
+        id: "live-team0",
+        value: "team0",
+        checked: state.liveRole === 'team0',
+        onChange: this.handleLiveRole
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+        className: "form-check-label",
+        htmlFor: "live-team0"
+      }, "Team 1")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "form-check form-check-inline"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        className: "form-check-input",
+        type: "radio",
+        name: "liveRole",
+        id: "live-team1",
+        value: "team1",
+        checked: state.liveRole === 'team1',
+        onChange: this.handleLiveRole
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+        className: "form-check-label",
+        htmlFor: "live-team1"
+      }, "Team 2")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "form-check form-check-inline"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        className: "form-check-input",
+        type: "radio",
+        name: "liveRole",
+        id: "live-watch",
+        value: "watch",
+        checked: state.liveRole === 'watch',
+        onChange: this.handleLiveRole
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+        className: "form-check-label",
+        htmlFor: "live-watch"
+      }, "Watch only")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "mt-1 d-flex align-items-center"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-outline-primary",
+        onClick: this.startLiveTable
+      }, "Open a table"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        type: "text",
+        className: "form-control ml-2",
+        style: {
+          width: '110px',
+          textTransform: 'uppercase'
+        },
+        placeholder: "CODE",
+        value: state.liveCode,
+        onChange: this.handleLiveCode
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-outline-secondary ml-2",
+        onClick: this.joinLiveTable
+      }, "Join"), !state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-outline-danger ml-2",
+        onClick: this.leaveLiveTable
+      }, "Leave")), !state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "text-muted mb-1 mt-1"
+      }, "At table ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, state.live.room), " as", ' ', /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, state.live.role), state.live.connected ? '' : ' — reconnecting…'), !state.liveError ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "text-danger mb-1"
+      }, state.liveError), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("hr", null), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
         className: "mb-1"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         onClick: this.handleCoinToss,
@@ -3987,6 +4431,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }
       var timer = game.timer;
       var skill = game.getSkill();
+      var gmMode = game.hasGameMaster();
+      var blocked = !this.canAct();
       var progressVal = timer.progressVal;
       var timerRed = timer.isExpired();
       var startStopButton = timer.isRunning() ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
@@ -3995,7 +4441,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         onClick: this.handleTimerStop
       }, "Stop") : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-success".concat(timer.isValid() ? '' : ' disabled'),
+        className: "btn btn-md btn-success".concat(timer.isValid() && !blocked ? '' : ' disabled'),
         onClick: this.handleTimerStart
       }, "Start");
       var chooseHeader = stage == game_GameState.STAGE_CONNECTIONS ? 'Connections' : stage == game_GameState.STAGE_SEQUENCES ? 'Sequences' : stage == game_GameState.STAGE_WALL ? 'Wall' : '';
@@ -4031,8 +4477,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         isRevealed: game.isRevealed,
         showPuzzle: substage != game_GameState.SUBSTAGE_CATEGORY
       }) : null;
-      var correctWrongDisabled = !game.isCorrectWrongEnabled();
-      var leftRightDisabled = !game.isLeftRightEnabled();
+      var correctWrongDisabled = !game.isCorrectWrongEnabled() || blocked;
+      var leftRightDisabled = !game.isLeftRightEnabled() || blocked;
       var buzzButtons = numTeams > 1 && stage == game_GameState.STAGE_VOWELS && (substage == game_GameState.SUBSTAGE_CATEGORY || substage == game_GameState.SUBSTAGE_MAIN) ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group mr-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
@@ -4052,7 +4498,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           fontSize: '20px'
         }
       }, "\u25BA"))) : null;
-      var correctWrongButtons = [buzzButtons, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      var correctWrongButtons = [buzzButtons, !gmMode ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group mr-2",
         key: "cw"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
@@ -4071,7 +4517,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '20px'
         }
-      }, "\u2717")))];
+      }, "\u2717")))].filter(function (x) {
+        return x != null;
+      });
       // The box goes once the puzzle is answered, but the verdict stays up so
       // the team can see what they scored.
       var isWallConnection = game.stage == game_GameState.STAGE_WALL;
@@ -4082,6 +4530,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "form-control",
         placeholder: isWallConnection ? 'Name the connection, then press Enter or Check' : 'Type the answer, then press Enter or Check',
         value: this.state.answerText,
+        readOnly: blocked,
         onChange: this.handleAnswerChange,
         onKeyDown: this.handleAnswerKeyDown,
         autoComplete: "off",
@@ -4091,7 +4540,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "col-auto ml-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-primary",
+        className: "btn btn-md btn-primary".concat(blocked ? ' disabled' : ''),
         onClick: this.handleAnswerCheck
       }, "Check")), !isWallConnection ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "col-auto ml-2"
@@ -4139,7 +4588,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "btn-group mr-2"
       }, startStopButton, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-primary",
+        className: "btn btn-md btn-primary".concat(blocked ? ' disabled' : ''),
         onClick: this.handleTimerReset
       }, "Reset")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "input-group mr-2"
@@ -4160,17 +4609,17 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "btn-group mr-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-info".concat(game.isPrevEnabled() ? '' : ' disabled'),
+        className: "btn btn-md btn-info".concat(game.isPrevEnabled() && !blocked ? '' : ' disabled'),
         onClick: this.handlePrev
       }, "Prev"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-primary".concat(game.isNextEnabled() ? '' : ' disabled'),
+        className: "btn btn-md btn-primary".concat(game.isNextEnabled() && !blocked ? '' : ' disabled'),
         onClick: this.handleNext
       }, "Next")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group mr-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-info".concat(game.isBackEnabled() ? '' : ' disabled'),
+        className: "btn btn-md btn-info".concat(game.isBackEnabled() && !blocked ? '' : ' disabled'),
         onClick: this.handleBack
       }, "Back")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group mr-2"
@@ -4186,9 +4635,18 @@ var GameUI = /*#__PURE__*/function (_Component) {
         onClick: this.handleEnterConfig
       }, "Config"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-warning".concat(numTeams > 1 ? '' : ' disabled'),
+        className: "btn btn-md btn-warning".concat(numTeams > 1 && !blocked ? '' : ' disabled'),
         onClick: this.handleTurn
-      }, "Turn")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "Turn")), gmMode ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "d-flex align-items-center ml-2",
+        title: "No game master: answers are marked by the answer box alone."
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+        className: "badge badge-secondary",
+        style: {
+          fontSize: '13px',
+          padding: '7px 8px'
+        }
+      }, "Automatic")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: skill.blurb
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
@@ -4197,11 +4655,20 @@ var GameUI = /*#__PURE__*/function (_Component) {
           fontSize: '13px',
           padding: '7px 8px'
         }
-      }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, skill.label)), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "d-flex align-items-center ml-2",
+        title: blocked ? 'Someone else is playing: you are watching this table.' : 'The controls are yours.'
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+        className: "badge ".concat(blocked ? 'badge-secondary' : 'badge-success'),
+        style: {
+          fontSize: '13px',
+          padding: '7px 8px'
+        }
+      }, this.state.live.room, " \xB7 ", blocked ? 'watching' : 'your go')), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group ml-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-info".concat(game.isRevealEnabled() ? '' : ' disabled'),
+        className: "btn btn-md btn-info".concat(game.isRevealEnabled() && !blocked ? '' : ' disabled'),
         onClick: this.handleReveal
       }, "Reveal")))));
     }

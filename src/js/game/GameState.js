@@ -178,6 +178,15 @@ class GameState {
 			wall: { askedConnections: { $set: asked } }
 		});
 	}
+	// ---- who marks the answers --------------------------------------------
+	// A game either has a game master, who approves answers with the tick and
+	// cross, or it is automatic: those buttons are hidden and the typed answer
+	// is the only way to answer, so no team marks its own work. meta.gm picks;
+	// the default is a game master, which is how every game behaved before.
+	hasGameMaster() {
+		const meta = this.game.meta || {};
+		return (meta.gm == undefined) ? true : !!meta.gm;
+	}
 	// The skill level in force. meta.skill names one of SKILL_LEVELS; anything
 	// missing or unrecognised falls back to the default rather than failing.
 	getSkillName() {

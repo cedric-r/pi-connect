@@ -13,6 +13,7 @@ import Mechanics from '../game/Mechanics.js';
 import GameState from '../game/GameState.js';
 import TimerUI from '../game/TimerUI.js';
 import SAMPLE_GAME from '../game/SampleGame.js';
+import Util from '../Util.js';
 
 const BUZZ_TEST_TIMEOUT = 0.2 * 1000;
 const STAGE_LABELS = {
@@ -49,8 +50,11 @@ function normaliseStage(name) {
 // Shallow-copy a raw game file with the launcher's stage/team/skill choices
 // folded into its meta, so the rest of the app can stay unaware of how it was
 // started.
-function applyLauncherSettings(raw, stages, teams, skill) {
+function applyLauncherSettings(raw, stages, teams, skill, gm) {
 	const meta = Object.assign({}, raw.meta);
+	if (gm === true || gm === false) {
+		meta.gm = gm;
+	}
 	if (Array.isArray(stages)) {
 		meta.stages = stages.slice(0);
 	}
@@ -90,6 +94,7 @@ class GameUI extends Component {
 			availableStages: null,  // all stages the pending game contains
 			teamChoice: 2,
 			skillChoice: null,      // null = whatever the game file asks for
+			gmChoice: null,         // null = whatever the game file asks for
 			urlInput: '',
 			// the answer box (connections, sequences and vowels)
 			answerText: '',
@@ -99,6 +104,11 @@ class GameUI extends Component {
 			currentGameFile: null,
 			currentGameName: null,
 			notice: null,
+			// a live table, when this device is part of one
+			live: null,
+			liveCode: '',
+			liveRole: 'gm',
+			liveError: null,
 		};
 
 		this.timerInput = React.createRef();
@@ -120,6 +130,7 @@ class GameUI extends Component {
 
 		this.gamepadsPrev = [];
 		this.isAdvancing = false;
+		this.liveSource = null;
 
 		this.handleCoinToss = this.handleCoinToss.bind(this);
 		this.onFrame = this.onFrame.bind(this);
@@ -148,11 +159,17 @@ class GameUI extends Component {
 		this.handleStageToggle = this.handleStageToggle.bind(this);
 		this.handleTeamChoice = this.handleTeamChoice.bind(this);
 		this.handleSkillChoice = this.handleSkillChoice.bind(this);
+		this.handleGmChoice = this.handleGmChoice.bind(this);
 		this.handleAnswerChange = this.handleAnswerChange.bind(this);
 		this.handleAnswerKeyDown = this.handleAnswerKeyDown.bind(this);
 		this.handleAnswerCheck = this.handleAnswerCheck.bind(this);
 		this.handleAnswerSkip = this.handleAnswerSkip.bind(this);
 		this.advanceToNextGame = this.advanceToNextGame.bind(this);
+		this.handleLiveCode = this.handleLiveCode.bind(this);
+		this.handleLiveRole = this.handleLiveRole.bind(this);
+		this.startLiveTable = this.startLiveTable.bind(this);
+		this.joinLiveTable = this.joinLiveTable.bind(this);
+		this.leaveLiveTable = this.leaveLiveTable.bind(this);
 		this.handleEnterScores = this.handleEnterScores.bind(this);
 		this.handleExitScores = this.handleExitScores.bind(this);
 		this.handleUrlChange = this.handleUrlChange.bind(this);
@@ -235,11 +252,14 @@ class GameUI extends Component {
 		const teamsParam = params.get('teams');
 		const solo = params.get('solo');
 		const skillParam = (params.get('skill') || '').trim().toLowerCase();
+		const gmParam = (params.get('gm') || '').trim().toLowerCase();
 		this.deepLink = {
 			stages: stagesParam ? stagesParam.split(',').map((s) => s.trim()) : null,
 			teams: (teamsParam === '1' || solo === '1' || solo === 'true') ? 1
 				: (teamsParam === '2') ? 2 : null,
 			skill: GameState.SKILL_ORDER.includes(skillParam) ? skillParam : null,
+			gm: (gmParam === '0' || gmParam === 'auto' || gmParam === 'false') ? false
+				: (gmParam === '1' || gmParam === 'true') ? true : null,
 			game: params.get('game'),
 		};
 		if (this.deepLink.game)
@@ -253,6 +273,7 @@ class GameUI extends Component {
 		let stages = available;
 		let teams = probe.getNumTeams();
 		let skill = null;
+		let gm = null;
 		if (this.deepLink) {
 			if (Array.isArray(this.deepLink.stages)) {
 				const wanted = this.deepLink.stages
@@ -265,6 +286,8 @@ class GameUI extends Component {
 				teams = this.deepLink.teams;
 			if (this.deepLink.skill)
 				skill = this.deepLink.skill;
+			if (this.deepLink.gm != null)
+				gm = this.deepLink.gm;
 		}
 		return {
 			pending: { name, raw, file: file || null },
@@ -273,6 +296,7 @@ class GameUI extends Component {
 			stageChoices: stages,
 			teamChoice: teams,
 			skillChoice: skill,
+			gmChoice: gm,
 		};
 	}
 
@@ -320,6 +344,11 @@ class GameUI extends Component {
 		this.setState({ skillChoice: value === '' ? null : value });
 	}
 
+	handleGmChoice(e) {
+		const value = e.target.value;
+		this.setState({ gmChoice: value === '' ? null : value === '1' });
+	}
+
 	// --------------------------------------------------------- the answer box
 
 	handleAnswerChange(e) {
@@ -340,11 +369,8 @@ class GameUI extends Component {
 		const game = this.state.game;
 		if (game.stage != GameState.STAGE_WALL)
 			return;
-		this.setState({
-			game: game.getWallConnectionSkip(),
-			answerText: '',
-			answerVerdict: null
-		});
+		this.setState({ answerText: '', answerVerdict: null });
+		this.play('skipConnection');
 	}
 
 	// Grade what was typed and do what the host's tick or cross would have done:
@@ -364,18 +390,10 @@ class GameUI extends Component {
 			const answers = game.getWallConnectionAnswers();
 			const ok = GameState.IsAnswerAcceptable(given, answers);
 			const bonus = game.getWallConnectionBonus();
-			const next = game.getWallConnectionCheck(given);
-			this.setState({
-				game: next,
-				answerText: '',
-				answerVerdict: {
-					ok,
-					message: ok ?
-						`Correct — ${bonus} bonus point${bonus == 1 ? '' : 's'}.`
-						: `Not it — it was: ${answers[0]}`,
-					for: questionIdentity(next)
-				}
-			});
+			const message = ok ?
+				`Correct — ${bonus} bonus point${bonus == 1 ? '' : 's'}.`
+				: `Not it — it was: ${answers[0]}`;
+			this.play('connection', [given, ok, message]);
 			return;
 		}
 		const ok = GameState.IsAnswerAcceptable(given, game.getCurrentAnswers());
@@ -387,16 +405,11 @@ class GameUI extends Component {
 		const passes = twoTeams && (
 			game.substage == GameState.SUBSTAGE_MAIN ||
 			game.substage == GameState.SUBSTAGE_BUZZED);
-		const next = ok ? game.getCorrect() : game.getWrong();
 		const message =
 			ok ? `Correct — ${points} point${points == 1 ? '' : 's'}.`
 			: passes ? 'Not it — over to the other team.'
 			: 'Not it.';
-		this.setState({
-			game: next,
-			answerText: '',
-			answerVerdict: { ok, message, for: questionIdentity(next) }
-		});
+		this.play('answer', [given, ok, message]);
 	}
 
 	handleUrlChange(e) {
@@ -438,7 +451,7 @@ class GameUI extends Component {
 			state.stageChoices.length < available.length)
 			? state.stageChoices : null;
 		const withMeta = applyLauncherSettings(raw, stages, state.teamChoice,
-			state.skillChoice);
+			state.skillChoice, state.gmChoice);
 		this.setState({
 			game: new GameState(parseGame(withMeta)),
 			showConfig: false,
@@ -557,95 +570,66 @@ class GameUI extends Component {
 		}}));
 	}
 	handleWallClick(index) {
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getWallClick(index)
-		}}));
+		this.play('wallClick', [index]);
 	}
 	handleChooseClick(index) {
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getChoose(index)
-		}}));
+		this.play('choose', [index]);
 	}
 	handleTimerChange(e) {
 		const newVal = e.target.value;
 		const isValid = TimerUI.ParseText(newVal) != null;
 		e.target.setCustomValidity(isValid ? '' : 'Bad timer value.');
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getChangeTimer(newVal)
-		}}));
+		if (isValid)
+			this.play('timer', [newVal]);
 	}
 	handleTimerStart(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getStartTimer()
-		}}));
+		this.play('startTimer');
 	}
 	handleTimerStop(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getStopTimer()
-		}}));
+		this.play('stopTimer');
 	}
 	handleTimerReset(e) {
 		e.target.blur();
 		this.timerInput.current.setCustomValidity('');
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getResetTimer()
-		}}));
+		this.play('resetTimer');
 	}
 	handlePrev(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getPrev()
-		}}));
+		this.play('prev');
 	}
 	handleNext(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getNext()
-		}}));
+		this.play('next');
 	}
 	handleBack(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getBack()
-		}}));
+		this.play('back');
 	}
 	handleCorrect(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getCorrect()
-		}}));
+		this.play('correct');
 	}
 	handleWrong(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getWrong()
-		}}));
+		this.play('wrong');
 	}
 	handleLeft(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getBuzz(0)
-		}}));
+		this.play('buzz', [0]);
 	}
 	handleRight(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getBuzz(1)
-		}}));
+		this.play('buzz', [1]);
 	}
 	handleTurn(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getTurn()
-		}}));
+		this.play('turn');
 	}
 	handleReveal(e) {
 		e.target.blur();
-		this.setState((state) => update(state, { game: { $set:
-			state.game.getReveal()
-		}}));
+		this.play('reveal');
 	}
 	handleExitConfig(e) {
 		e.target.blur();
@@ -709,6 +693,249 @@ class GameUI extends Component {
 			.catch(() => {
 				this.isAdvancing = false;
 			});
+	}
+
+	// ------------------------------------------------------------- live tables
+
+	handleLiveCode(e) {
+		this.setState({ liveCode: e.target.value.toUpperCase() });
+	}
+	handleLiveRole(e) {
+		this.setState({ liveRole: e.target.value });
+	}
+
+	// The file everyone at the table plays: the same one, with the shuffles off
+	// and each wall's layout fixed, so every device deals the same board.
+	sharedGame(raw) {
+		const game = JSON.parse(JSON.stringify(raw));
+		game.meta = game.meta || {};
+		game.meta.disableShuffleConnections = true;
+		game.meta.disableShuffleSequences = true;
+		game.meta.disableShuffleWalls = true;
+		if (this.state.gmChoice === true || this.state.gmChoice === false)
+			game.meta.gm = this.state.gmChoice;
+		for (const wall of (game.walls || [])) {
+			if (!Array.isArray(wall.perm) || wall.perm.length != 16)
+				wall.perm = Util.GetRandomPermutation(16);
+		}
+		return game;
+	}
+
+	livePost(path, body) {
+		return fetch(path, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body)
+		}).then((resp) => resp.json().catch(() => ({})))
+			.catch(() => ({ error: 'the table server did not answer' }));
+	}
+
+	// Open the stream and wire the four things a room says.
+	connectLive(live) {
+		if (this.liveSource) {
+			this.liveSource.close();
+			this.liveSource = null;
+		}
+		const url = '/live/events?room=' + encodeURIComponent(live.room) +
+			'&id=' + encodeURIComponent(live.id || '') +
+			'&role=' + encodeURIComponent(live.role);
+		const source = new EventSource(url);
+		this.liveSource = source;
+		const merge = (fields) => {
+			this.setState((state) => (state.live ?
+				update(state, { live: { $merge: fields } }) : null));
+		};
+		source.addEventListener('hello', (e) => {
+			const data = JSON.parse(e.data);
+			merge({ id: data.id, role: data.role, controller: data.controller,
+				gmRole: data.gmRole, connected: true });
+		});
+		source.addEventListener('roster', (e) => {
+			const data = JSON.parse(e.data);
+			merge({ controller: data.controller, gmRole: data.gmRole,
+				roles: data.roles });
+		});
+		source.addEventListener('game', (e) => {
+			if (this.state.live && this.state.live.host)
+				return;         // already playing it here
+			const game = new GameState(parseGame(JSON.parse(e.data)));
+			this.setState({ game: game, showConfig: false });
+		});
+		source.addEventListener('action', (e) => {
+			const data = JSON.parse(e.data);
+			this.applyAction(data.action, data.args);
+		});
+		source.onerror = () => merge({ connected: false });
+	}
+
+	// At a live table only whoever holds the controls may play; everyone else is
+	// watching. On your own, of course you may.
+	canAct() {
+		const live = this.state.live;
+		if (!live)
+			return true;
+		if (live.role === live.controller)
+			return true;
+		if (live.gmRole && live.role === live.gmRole)
+			return true;
+		return false;
+	}
+
+	// The host keeps the table pointing at whoever should have the controls: the
+	// game master if there is one, otherwise the team whose turn it is.
+	publishControl(game) {
+		const live = this.state.live;
+		if (!live || !live.host || !live.connected)
+			return;
+		const g = game || this.state.game;
+		const want = g.hasGameMaster() ? (live.gmRole || 'gm') :
+			(g.turn === 0 ? 'team0' : 'team1');
+		if (want === live.controller)
+			return;
+		this.livePost('/live/control', { room: live.room, id: live.id, to: want })
+			.then((body) => {
+				if (body && body.controller)
+					this.setState((state) => (state.live ?
+						update(state, { live: { $merge: {
+							controller: body.controller } } }) : null));
+			});
+	}
+
+	// Apply an action to the game in front of us — whether we just made it or
+	// heard it from the table.
+	applyAction(name, args) {
+		args = args || [];
+		const game = this.state.game;
+		let next = null;
+		switch (name) {
+			case 'choose': next = game.getChoose(args[0]); break;
+			case 'correct': next = game.getCorrect(); break;
+			case 'wrong': next = game.getWrong(); break;
+			case 'next': next = game.getNext(); break;
+			case 'prev': next = game.getPrev(); break;
+			case 'back': next = game.getBack(); break;
+			case 'turn': next = game.getTurn(); break;
+			case 'reveal': next = game.getReveal(); break;
+			case 'buzz': next = game.getBuzz(args[0]); break;
+			case 'wallClick': next = game.getWallClick(args[0]); break;
+			case 'startTimer': next = game.getStartTimer(); break;
+			case 'stopTimer': next = game.getStopTimer(); break;
+			case 'resetTimer': next = game.getResetTimer(); break;
+			case 'timer': next = game.getChangeTimer(String(args[0])); break;
+			case 'skipConnection': next = game.getWallConnectionSkip(); break;
+			case 'answer': {
+				const ok = args[1], message = args[2];
+				next = ok ? game.getCorrect() : game.getWrong();
+				this.setState({ game: next, answerText: '',
+					answerVerdict: { ok, message, for: questionIdentity(next) } });
+				this.publishControl(next);
+				return;
+			}
+			case 'connection': {
+				const ok = args[1], message = args[2];
+				next = game.getWallConnectionCheck(String(args[0]));
+				this.setState({ game: next, answerText: '',
+					answerVerdict: { ok, message, for: questionIdentity(next) } });
+				this.publishControl(next);
+				return;
+			}
+			default:
+				return;
+		}
+		this.setState({ game: next });
+		this.publishControl(next);
+	}
+
+	// Every control does the same two things: work out the next state, and — at a
+	// live table — have everyone else do the same.
+	play(name, args) {
+		if (!this.canAct())
+			return;
+		if (!this.state.live) {
+			this.applyAction(name, args);
+			return;
+		}
+		const live = this.state.live;
+		this.livePost('/live/action', {
+			room: live.room, id: live.id, action: name, args: args || []
+		}).then((body) => {
+			if (body && body.error) {
+				this.setState({ liveError: body.error });
+				return;
+			}
+			this.applyAction(name, args);
+		});
+	}
+
+	startLiveTable(e) {
+		if (e && e.preventDefault)
+			e.preventDefault();
+		const state = this.state;
+		const raw = state.pending ? state.pending.raw : SAMPLE_GAME;
+		const shared = this.sharedGame(raw);
+		this.setState({ liveError: null });
+		this.livePost('/live/create', { game: shared, role: state.liveRole })
+			.then((body) => {
+				if (!body || !body.room) {
+					this.setState({ liveError: (body && body.error) ||
+						'could not open a table' });
+					return;
+				}
+				const live = {
+					room: body.room, id: body.id, role: body.role,
+					controller: body.controller, gmRole: body.gmRole,
+					host: true, connected: false, roles: {}
+				};
+				this.setState({ live: live });
+				this.connectLive(live);
+				const available = new GameState(parseGame(shared))
+					.getEnabledStages().map((s) => s.name);
+				const stages = (state.stageChoices &&
+					state.stageChoices.length > 0 &&
+					state.stageChoices.length < available.length) ?
+					state.stageChoices : null;
+				const withMeta = applyLauncherSettings(shared, stages,
+					state.teamChoice, state.skillChoice, state.gmChoice);
+				const game = new GameState(parseGame(withMeta));
+				this.setState({
+					game: game,
+					showConfig: false,
+					currentGameFile: state.pending ? state.pending.file : null,
+					currentGameName: state.pending ? state.pending.name : null,
+					notice: {
+						text: 'Live table ' + body.room +
+							' — the others join with that code.',
+						for: questionIdentity(game)
+					}
+				});
+			});
+	}
+
+	joinLiveTable(e) {
+		if (e && e.preventDefault)
+			e.preventDefault();
+		const code = (this.state.liveCode || '').trim().toUpperCase();
+		if (!code) {
+			this.setState({ liveError: 'Give the code shown on the other device.' });
+			return;
+		}
+		const live = {
+			room: code, id: null, role: this.state.liveRole,
+			controller: null, gmRole: null, host: false,
+			connected: false, roles: {}
+		};
+		this.setState({ live: live, liveError: null });
+		this.connectLive(live);
+	}
+
+	leaveLiveTable(e) {
+		if (e && e.preventDefault)
+			e.preventDefault();
+		if (this.liveSource) {
+			this.liveSource.close();
+			this.liveSource = null;
+		}
+		this.setState({ live: null, liveError: null });
 	}
 
 	// ------------------------------------------------------------------ render
@@ -835,6 +1062,37 @@ class GameUI extends Component {
 			(GameState.SKILL_ORDER.includes(fileSkill) ?
 				fileSkill : GameState.DEFAULT_SKILL);
 		const effectiveSkill = GameState.SKILL_LEVELS[effectiveSkillName];
+		const fileGm = (state.pending && state.pending.raw &&
+			state.pending.raw.meta && state.pending.raw.meta.gm !== undefined) ?
+			!!state.pending.raw.meta.gm : null;
+		const gmBoxes = [(
+			<div className="form-check form-check-inline" key="file">
+				<input className="form-check-input" type="radio" name="gm"
+					id="gm-file" value="" checked={state.gmChoice == null}
+					onChange={this.handleGmChoice} />
+				<label className="form-check-label" htmlFor="gm-file">
+					As the game file asks
+				</label>
+			</div>
+		), (
+			<div className="form-check form-check-inline" key="yes">
+				<input className="form-check-input" type="radio" name="gm"
+					id="gm-yes" value="1" checked={state.gmChoice === true}
+					onChange={this.handleGmChoice} />
+				<label className="form-check-label" htmlFor="gm-yes">
+					With a game master
+				</label>
+			</div>
+		), (
+			<div className="form-check form-check-inline" key="no">
+				<input className="form-check-input" type="radio" name="gm"
+					id="gm-no" value="0" checked={state.gmChoice === false}
+					onChange={this.handleGmChoice} />
+				<label className="form-check-label" htmlFor="gm-no">
+					Automatic — no game master
+				</label>
+			</div>
+		)];
 		const skillBoxes = [(
 			<div className="form-check form-check-inline" key="file">
 				<input className="form-check-input" type="radio" name="skill"
@@ -920,6 +1178,19 @@ class GameUI extends Component {
 								</label>
 							</div>
 
+							<h6 className="mt-3">Game master</h6>
+							<p className="text-muted mb-1">
+								With a game master, they approve each answer with the tick
+								and cross. Without one the game is automatic: those
+								buttons are hidden and the typed answer is what counts.
+							</p>
+							<div>{gmBoxes}</div>
+							<p className="mb-1">
+								<strong>{state.gmChoice == null ?
+									(fileGm === false ? 'Automatic' : 'With a game master') :
+									(state.gmChoice ? 'With a game master' : 'Automatic')}</strong>
+							</p>
+
 							<h6 className="mt-3">Skill level</h6>
 							<p className="text-muted mb-1">
 								Sets the wall's clock, how many wrong guesses it allows and
@@ -929,6 +1200,75 @@ class GameUI extends Component {
 							<p className="mb-1">
 								<strong>{effectiveSkill.label}</strong>: {effectiveSkill.blurb}
 							</p>
+
+							<h6 className="mt-3">Live table</h6>
+							<p className="text-muted mb-1">
+								Two devices, one game. One opens the table and reads out the
+								code; the other joins with it. Whoever holds the controls
+								plays — everyone else watches, in step, as it happens.
+							</p>
+							<div className="form-check form-check-inline">
+								<input className="form-check-input" type="radio" name="liveRole"
+									id="live-gm" value="gm" checked={state.liveRole === 'gm'}
+									onChange={this.handleLiveRole} />
+								<label className="form-check-label" htmlFor="live-gm">
+									Game master
+								</label>
+							</div>
+							<div className="form-check form-check-inline">
+								<input className="form-check-input" type="radio" name="liveRole"
+									id="live-team0" value="team0" checked={state.liveRole === 'team0'}
+									onChange={this.handleLiveRole} />
+								<label className="form-check-label" htmlFor="live-team0">
+									Team 1
+								</label>
+							</div>
+							<div className="form-check form-check-inline">
+								<input className="form-check-input" type="radio" name="liveRole"
+									id="live-team1" value="team1" checked={state.liveRole === 'team1'}
+									onChange={this.handleLiveRole} />
+								<label className="form-check-label" htmlFor="live-team1">
+									Team 2
+								</label>
+							</div>
+							<div className="form-check form-check-inline">
+								<input className="form-check-input" type="radio" name="liveRole"
+									id="live-watch" value="watch" checked={state.liveRole === 'watch'}
+									onChange={this.handleLiveRole} />
+								<label className="form-check-label" htmlFor="live-watch">
+									Watch only
+								</label>
+							</div>
+							<div className="mt-1 d-flex align-items-center">
+								<button type="button" className="btn btn-outline-primary"
+									onClick={this.startLiveTable}>
+									Open a table
+								</button>
+								<input type="text" className="form-control ml-2"
+									style={{ width: '110px', textTransform: 'uppercase' }}
+									placeholder="CODE" value={state.liveCode}
+									onChange={this.handleLiveCode} />
+								<button type="button" className="btn btn-outline-secondary ml-2"
+									onClick={this.joinLiveTable}>
+									Join
+								</button>
+								{ (!state.live) ? null : (
+									<button type="button" className="btn btn-outline-danger ml-2"
+										onClick={this.leaveLiveTable}>
+										Leave
+									</button>
+								) }
+							</div>
+							{ (!state.live) ? null : (
+								<p className="text-muted mb-1 mt-1">
+									At table <strong>{state.live.room}</strong> as{' '}
+									<strong>{state.live.role}</strong>
+									{state.live.connected ? '' : ' — reconnecting…'}
+								</p>
+							) }
+							{ (!state.liveError) ? null : (
+								<p className="text-danger mb-1">{state.liveError}</p>
+							) }
 
 							<hr />
 							<p className="mb-1">
@@ -987,6 +1327,8 @@ class GameUI extends Component {
 		}
 		const timer = game.timer;
 		const skill = game.getSkill();
+		const gmMode = game.hasGameMaster();
+		const blocked = !this.canAct();
 		const progressVal = timer.progressVal;
 		const timerRed = timer.isExpired();
 
@@ -1002,7 +1344,7 @@ class GameUI extends Component {
 			<button
 				type="button"
 				className={
-					`btn btn-md btn-success${timer.isValid() ? '' : ' disabled'}`
+					`btn btn-md btn-success${(timer.isValid() && !blocked) ? '' : ' disabled'}`
 				}
 				onClick={this.handleTimerStart}
 			>
@@ -1031,8 +1373,8 @@ class GameUI extends Component {
 				<VowelsPanel data={game.game.vowels[game.puzzleIndex]} index={game.clueIndex} isRevealed={game.isRevealed} showPuzzle={substage != GameState.SUBSTAGE_CATEGORY} />
 			: null;
 
-		const correctWrongDisabled = !game.isCorrectWrongEnabled();
-		const leftRightDisabled = !game.isLeftRightEnabled();
+		const correctWrongDisabled = !game.isCorrectWrongEnabled() || blocked;
+		const leftRightDisabled = !game.isLeftRightEnabled() || blocked;
 		const buzzButtons = (numTeams > 1 &&
 			stage == GameState.STAGE_VOWELS && (
 				substage == GameState.SUBSTAGE_CATEGORY ||
@@ -1053,7 +1395,7 @@ class GameUI extends Component {
 		) : null;
 		const correctWrongButtons = [
 			buzzButtons,
-			<div className="btn-group mr-2" key="cw">
+			(!gmMode) ? null : <div className="btn-group mr-2" key="cw">
 				<button type="button" className={`btn btn-md btn-success py-0${correctWrongDisabled ? ' disabled' : ''}`} onClick={this.handleCorrect}>
 					<span style={{
 						fontSize: '20px'
@@ -1065,7 +1407,7 @@ class GameUI extends Component {
 					}}>{'\u2717'}</span>
 				</button>
 			</div>
-		];
+		].filter((x) => x != null);
 		// The box goes once the puzzle is answered, but the verdict stays up so
 		// the team can see what they scored.
 		const isWallConnection = (game.stage == GameState.STAGE_WALL);
@@ -1077,12 +1419,13 @@ class GameUI extends Component {
 							'Name the connection, then press Enter or Check' :
 							'Type the answer, then press Enter or Check'}
 						value={this.state.answerText}
+						readOnly={blocked}
 						onChange={this.handleAnswerChange}
 						onKeyDown={this.handleAnswerKeyDown}
 						autoComplete="off" autoCorrect="off" spellCheck={false} />
 				</div>
 				<div className="col-auto ml-2">
-					<button type="button" className="btn btn-md btn-primary"
+					<button type="button" className={`btn btn-md btn-primary${blocked ? ' disabled' : ''}`}
 						onClick={this.handleAnswerCheck}>
 						Check
 					</button>
@@ -1146,7 +1489,7 @@ class GameUI extends Component {
 				<div className="btn-toolbar w-100">
 					<div className="btn-group mr-2">
 						{startStopButton}
-						<button type="button" className="btn btn-md btn-primary" onClick={this.handleTimerReset}>
+						<button type="button" className={`btn btn-md btn-primary${blocked ? ' disabled' : ''}`} onClick={this.handleTimerReset}>
 							Reset
 						</button>
 					</div>
@@ -1160,15 +1503,15 @@ class GameUI extends Component {
 					</div>
 					{correctWrongButtons}
 					<div className="btn-group mr-2">
-						<button type="button" className={`btn btn-md btn-info${game.isPrevEnabled() ? '' : ' disabled'}`} onClick={this.handlePrev}>
+						<button type="button" className={`btn btn-md btn-info${(game.isPrevEnabled() && !blocked) ? '' : ' disabled'}`} onClick={this.handlePrev}>
 							Prev
 						</button>
-						<button type="button" className={`btn btn-md btn-primary${game.isNextEnabled() ? '' : ' disabled'}`} onClick={this.handleNext}>
+						<button type="button" className={`btn btn-md btn-primary${(game.isNextEnabled() && !blocked) ? '' : ' disabled'}`} onClick={this.handleNext}>
 							Next
 						</button>
 					</div>
 					<div className="btn-group mr-2">
-						<button type="button" className={`btn btn-md btn-info${game.isBackEnabled() ? '' : ' disabled'}`} onClick={this.handleBack}>
+						<button type="button" className={`btn btn-md btn-info${(game.isBackEnabled() && !blocked) ? '' : ' disabled'}`} onClick={this.handleBack}>
 							Back
 						</button>
 					</div>
@@ -1181,18 +1524,37 @@ class GameUI extends Component {
 						<button type="button" className="btn btn-md flex-grow-1" onClick={this.handleEnterConfig}>
 							Config
 						</button>
-						<button type="button" className={`btn btn-md btn-warning${numTeams > 1 ? '' : ' disabled'}`} onClick={this.handleTurn}>
+						<button type="button" className={`btn btn-md btn-warning${(numTeams > 1 && !blocked) ? '' : ' disabled'}`} onClick={this.handleTurn}>
 							Turn
 						</button>
 					</div>
+					{ gmMode ? null : (
+						<div className="d-flex align-items-center ml-2"
+							title="No game master: answers are marked by the answer box alone.">
+							<span className="badge badge-secondary" style={{
+								fontSize: '13px',
+								padding: '7px 8px'
+							}}>Automatic</span>
+						</div>
+					) }
 					<div className="d-flex align-items-center ml-2" title={skill.blurb}>
 						<span className="badge badge-info" style={{
 							fontSize: '13px',
 							padding: '7px 8px'
 						}}>{skill.label}</span>
 					</div>
+					{ (!this.state.live) ? null : (
+						<div className="d-flex align-items-center ml-2" title={blocked ?
+							'Someone else is playing: you are watching this table.' :
+							'The controls are yours.'}>
+							<span className={`badge ${blocked ? 'badge-secondary' : 'badge-success'}`}
+								style={{ fontSize: '13px', padding: '7px 8px' }}>
+								{this.state.live.room} · {blocked ? 'watching' : 'your go'}
+							</span>
+						</div>
+					) }
 					<div className="btn-group ml-2">
-						<button type="button" className={`btn btn-md btn-info${game.isRevealEnabled() ? '' : ' disabled'}`} onClick={this.handleReveal}>
+						<button type="button" className={`btn btn-md btn-info${(game.isRevealEnabled() && !blocked) ? '' : ' disabled'}`} onClick={this.handleReveal}>
 							Reveal
 						</button>
 					</div>
