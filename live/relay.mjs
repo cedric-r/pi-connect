@@ -213,7 +213,15 @@ class Room {
 		const given = judged ?
 			String((args || [])[0] == null ? '' : args[0]) : null;
 		// Let the clock catch up first, so an expired wall refuses a click.
-		this.state = this.state.getUpdateTimer();
+		// The time-based parts of the state move on their own, and the browser
+		// drives them from its animation frame. The relay has no frames, so it
+		// catches up here, before every move — and it must catch up on *all* of
+		// them: `getUpdateWrongGuessPenalty` clears the wall's half-second
+		// lockout after a wrong guess, and a relay that only ticked the clock
+		// kept that lock forever and refused every later click. A wall nobody
+		// can touch is what the household hit.
+		this.state = this.state.getUpdateCurrTime()
+			.getUpdateTimer().getUpdateWrongGuessPenalty();
 		const before = this.state;
 		const result = applyAction(before, name, judged ? [given] : args);
 		if (!result.known)

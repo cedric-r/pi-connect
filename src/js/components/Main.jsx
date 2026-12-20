@@ -1581,6 +1581,14 @@ class GameUI extends Component {
 				</div>
 			</div>
 		);
+		// A wall belongs to one player until it is solved or the clock runs
+		// out. When the clock wins, the tiles stop answering — so say which of
+		// the two happened, on every device, or a finished wall looks like a
+		// broken one.
+		const wallTimeUp = (stage == GameState.STAGE_WALL &&
+			substage == GameState.SUBSTAGE_MAIN &&
+			game.wall.found.length != 4 &&
+			game.getTimeout() != 0 && timer.isExpired());
 		const scoresModal = this.state.showScores ? this.renderScores() : null;
 		const modal = this.state.showConfig ? [
 			this.renderLauncher(),
@@ -1602,6 +1610,15 @@ class GameUI extends Component {
 			</div>
 			{panel}
 			{answerBar}
+			{ (!wallTimeUp) ? null : (
+				<div className="row no-gutters">
+					<div className="col text-center text-danger">
+						The wall&rsquo;s time is up &mdash; {game.isRevealEnabled() ?
+							<>press <b>Reveal</b> to see the groups and hand the wall on.</> :
+							<>press <b>Back</b> to move on.</>}
+					</div>
+				</div>
+			) }
 			{ (!this.state.notice) ? null : (
 				<div className="row no-gutters">
 					<div className="col text-center text-muted">
