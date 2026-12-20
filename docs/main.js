@@ -3889,6 +3889,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
         id: live.id,
         to: want
       }).then(function (body) {
+        if (body && body.error) _this8.setState({
+          liveError: 'The controls did not move: ' + body.error
+        });
         if (body && body.controller) _this8.setState(function (state) {
           return state.live ? immutability_helper_default()()(state, {
             live: {
@@ -4387,8 +4390,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 12:23"
-      }, "83a3ef1")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 12:29"
+      }, "25fd801")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4850,13 +4853,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "83a3ef1" + ', built ' + "2026-12-20 12:23"
+        title: 'Build ' + "25fd801" + ', built ' + "2026-12-20 12:29"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "83a3ef1")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "25fd801")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
