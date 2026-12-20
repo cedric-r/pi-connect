@@ -72,14 +72,22 @@ function judgeAnswer(game, given, forced) {
 	const said = given ? ` You said \u201c${given}\u201d.` : '';
 	// A right answer goes straight back to the board, so the solution goes in
 	// the verdict too — unless they said it, in which case it says nothing new.
-	const solution = ok ? game.getCurrentSolutionText() : '';
+	// A question that ends unanswered has to say what the answer was as well,
+	// wherever the board moves straight on: a vowels question is over the
+	// moment it is marked, so the verdict is the only place left to see it.
+	// A missed connection or wall keeps its reveal up, so there it stays
+	// short. A question that merely passes does not give the answer away at
+	// all: the other team still has it.
+	const solution = game.getCurrentSolutionText();
 	const differs = ok && solution &&
 		GameState.NormaliseAnswer(given) != GameState.NormaliseAnswer(solution);
+	const lost = !ok && !passes && solution &&
+		game.stage == GameState.STAGE_VOWELS;
 	const message = ok ?
 		`Correct — ${points} point${points == 1 ? '' : 's'}.` + said +
 			(differs ? ` It was: ${solution}.` : '')
 		: passes ? 'Not it — over to the other team.' + said
-		: 'Not it.' + said;
+		: 'Not it.' + said + (lost ? ` It was: ${solution}.` : '');
 	return { ok: ok, message: message, given: given };
 }
 
