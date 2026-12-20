@@ -57,6 +57,8 @@ const WallPanel = (props) => {
 		</div>
 		);
 	}
+	const numLives = (props.lives == undefined) ? 3 : props.lives;
+	const strikesFrom = (props.livesFrom == undefined) ? 2 : props.livesFrom;
 	const strikes = [];
 	const strikeToken = (
 		<h3 className="mb-0 text-danger">
@@ -83,7 +85,7 @@ const WallPanel = (props) => {
 	if (isCustomImageLifeToken) {
 		SetTileImageStyle(lifeTokenStyle, props.lifeToken.image);
 	}
-	for (let i = 0; i < 3; i++) {
+	for (let i = 0; i < numLives; i++) {
 		const isStrike = props.strikes > i;
 		const isCustomHtml = !isStrike && isCustomHtmlLifeToken;
 		strikes.push(<div key={i}
@@ -96,7 +98,7 @@ const WallPanel = (props) => {
 			}
 		>{isCustomHtml ? null : (isStrike ? strikeToken : lifeToken)}</div>);
 	}
-	const strikesVisible = props.found.length >= 2;
+	const strikesVisible = props.found.length >= strikesFrom;
 	rows.push(
 	<div key={'stats'} className="row">
 		<div className="col d-flex align-items-center mt-1">
@@ -116,6 +118,12 @@ const WallPanel = (props) => {
 				}}>
 				</div>
 			</div>
+			{ props.skillLabel ? (
+				<div className="ml-2 text-muted align-self-center"
+					style={{ whiteSpace: 'nowrap' }}>
+					{props.skillLabel}
+				</div>
+			) : null }
 		</div>
 	</div>
 	);
@@ -139,6 +147,9 @@ WallPanel.propTypes = {
 	selected: PropTypes.arrayOf(PropTypes.number.isRequired).isRequired,
 	found: PropTypes.arrayOf(PropTypes.number.isRequired).isRequired,
 	strikes: PropTypes.number.isRequired,
+	lives: PropTypes.number,
+	livesFrom: PropTypes.number,
+	skillLabel: PropTypes.string,
 	isRevealed: PropTypes.bool.isRequired,
 	onClick: PropTypes.func.isRequired
 };

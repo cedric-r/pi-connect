@@ -1508,6 +1508,8 @@ var _WallPanel = function WallPanel(props) {
       className: "row flex-fill w-100 align-self-center"
     }, cols));
   }
+  var numLives = props.lives == undefined ? 3 : props.lives;
+  var strikesFrom = props.livesFrom == undefined ? 2 : props.livesFrom;
   var strikes = [];
   var strikeToken = /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h3", {
     className: "mb-0 text-danger"
@@ -1530,7 +1532,7 @@ var _WallPanel = function WallPanel(props) {
   if (isCustomImageLifeToken) {
     SetTileImageStyle(lifeTokenStyle, props.lifeToken.image);
   }
-  for (var _i2 = 0; _i2 < 3; _i2++) {
+  for (var _i2 = 0; _i2 < numLives; _i2++) {
     var isStrike = props.strikes > _i2;
     var isCustomHtml = !isStrike && isCustomHtmlLifeToken;
     strikes.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
@@ -1542,7 +1544,7 @@ var _WallPanel = function WallPanel(props) {
       } : null
     }, isCustomHtml ? null : isStrike ? strikeToken : lifeToken));
   }
-  var strikesVisible = props.found.length >= 2;
+  var strikesVisible = props.found.length >= strikesFrom;
   rows.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
     key: 'stats',
     className: "row"
@@ -1566,7 +1568,12 @@ var _WallPanel = function WallPanel(props) {
       transition: 'width .1s ease',
       width: "".concat(props.progressVal, "%")
     }
-  })))));
+  })), props.skillLabel ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+    className: "ml-2 text-muted align-self-center",
+    style: {
+      whiteSpace: 'nowrap'
+    }
+  }, props.skillLabel) : null)));
   rows.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
     key: "solution",
     className: "row"
@@ -1585,6 +1592,9 @@ _WallPanel.propTypes = {
   selected: prop_types_default().arrayOf((prop_types_default()).number.isRequired).isRequired,
   found: prop_types_default().arrayOf((prop_types_default()).number.isRequired).isRequired,
   strikes: (prop_types_default()).number.isRequired,
+  lives: (prop_types_default()).number,
+  livesFrom: (prop_types_default()).number,
+  skillLabel: (prop_types_default()).string,
   isRevealed: (prop_types_default()).bool.isRequired,
   onClick: (prop_types_default()).func.isRequired
 };
@@ -1815,6 +1825,46 @@ const WALL_TIMEOUT = 2.5 * 60 * 1000;
 const WALL_WRONG_GUESS_TIMEOUT = 0.5 * 1000;
 const VOWELS_TIMEOUT = 90 * 1000;
 
+// Skill levels decide how forgiving a round is: how long its clock runs, how
+// many wrong guesses the wall allows, and whether those guesses count from the
+// first attempt or only once the wall is half solved. A game names one in
+// meta.skill and the launcher can override it, so the same wall can be played
+// at another level without editing the file.
+
+// The three levels, and what each one changes. 'livesFrom' is the number of
+// groups that must be found before a wrong guess starts costing a life: 2 keeps
+// the opening exploratory guesses free (the original behaviour), 0 is strict.
+const SKILL_LEVELS = {
+	easy: {
+		label: 'Easy',
+		time: 5 * 60 * 1000,
+		lives: 5,
+		livesFrom: 2,
+		revealCompletes: true,
+		blurb: 'Five minutes on the clock and five wrong guesses, which start ' +
+			'counting once you have found two groups. Reveal finishes the wall.'
+	},
+	standard: {
+		label: 'Standard',
+		time: WALL_TIMEOUT,
+		lives: 3,
+		livesFrom: 2,
+		revealCompletes: true,
+		blurb: 'Two and a half minutes and three wrong guesses, which start ' +
+			'counting once you have found two groups. Reveal finishes the wall.'
+	},
+	hard: {
+		label: 'Hard',
+		time: 90 * 1000,
+		lives: 2,
+		livesFrom: 0,
+		revealCompletes: false,
+		blurb: 'Ninety seconds and only two wrong guesses, counting from your ' +
+			'first attempt. Reveal will not finish the wall for you.'
+	}
+};
+const DEFAULT_SKILL = 'standard';
+
 // Canonical stage identifiers, in the order they are played.
 const STAGE_ORDER = ['connections', 'sequences', 'wall', 'vowels'];
 
@@ -1879,6 +1929,18 @@ class GameState {
 		}
 		return 2;
 	}
+	// The skill level in force. meta.skill names one of SKILL_LEVELS; anything
+	// missing or unrecognised falls back to the default rather than failing.
+	getSkillName() {
+		const meta = this.game.meta || {};
+		const want = String(meta.skill == undefined ?
+			DEFAULT_SKILL : meta.skill).trim().toLowerCase();
+		return (want in SKILL_LEVELS) ? want : DEFAULT_SKILL;
+	}
+	getSkill() {
+		return Object.assign({ name: this.getSkillName() },
+			SKILL_LEVELS[this.getSkillName()]);
+	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
 		return [
@@ -1934,8 +1996,12 @@ class GameState {
 					this.game.meta.sequencesTimeLimit : CONNECTIONS_TIMEOUT;
 			}
 			case GameState.STAGE_WALL: {
-				return (this.game.meta.wallsTimeLimit != undefined) ?
-					this.game.meta.wallsTimeLimit : WALL_TIMEOUT;
+				// An explicit number wins, unless the skill level is the one
+				// doing the talking: the launcher drops wallsTimeLimit when the
+				// host picks a level, so that level's clock applies.
+				if (this.game.meta.wallsTimeLimit != undefined)
+					return this.game.meta.wallsTimeLimit;
+				return this.getSkill().time;
 			}
 			case GameState.STAGE_VOWELS: {
 				return (this.game.meta.vowelsTimeLimit != undefined) ?
@@ -2045,8 +2111,15 @@ class GameState {
 		return this.substage != GameState.SUBSTAGE_CHOOSE;
 	}
 	isRevealEnabled() {
-		return this.substage != GameState.SUBSTAGE_CHOOSE &&
-			this.substage != GameState.SUBSTAGE_CATEGORY;
+		if (this.substage == GameState.SUBSTAGE_CHOOSE ||
+				this.substage == GameState.SUBSTAGE_CATEGORY)
+			return false;
+		// Hard walls have to be solved: Reveal is dead until the last group is in.
+		if (this.stage == GameState.STAGE_WALL &&
+				this.wall.found.length != 4 &&
+				!this.getSkill().revealCompletes)
+			return false;
+		return true;
 	}
 	isCorrectWrongEnabled() {
 		if (this.isRevealed)
@@ -2304,7 +2377,8 @@ class GameState {
 			return this;
 		if (this.wall.wrongGuessPenalty != null)
 			return this;
-		if (this.wall.strikes == 3)
+		const skill = this.getSkill();
+		if (this.wall.strikes >= skill.lives)
 			return this;
 		// If timeout is zero, then there is no time limit.
 		// Allow players to make selections indefinitely.
@@ -2340,10 +2414,10 @@ class GameState {
 				}
 			});
 		}
-		const strikes = (this.wall.found.length == 2) ?
+		const strikes = (this.wall.found.length >= skill.livesFrom) ?
 			(this.wall.strikes + 1) : this.wall.strikes;
 		return immutability_helper_default()()(
-			(strikes == 3) ? this.getStopTimer() : this, {
+			(strikes >= skill.lives) ? this.getStopTimer() : this, {
 			wall: {
 				strikes: { $set: strikes },
 				selected: { $set: selected },
@@ -2390,6 +2464,9 @@ GameState.SUBSTAGE_BUZZED = 2;
 GameState.SUBSTAGE_CATEGORY = 3;
 GameState.SUBSTAGE_CHOOSE = 4;
 GameState.STAGE_ORDER = STAGE_ORDER;
+GameState.SKILL_LEVELS = SKILL_LEVELS;
+GameState.SKILL_ORDER = ['easy', 'standard', 'hard'];
+GameState.DEFAULT_SKILL = DEFAULT_SKILL;
 
 /* harmony default export */ const game_GameState = (GameState);
 
@@ -2514,15 +2591,22 @@ function normaliseStage(name) {
   }
 }
 
-// Shallow-copy a raw game file with the launcher's stage/team choices folded
-// into its meta, so the rest of the app can stay unaware of how it was started.
-function applyLauncherSettings(raw, stages, teams) {
+// Shallow-copy a raw game file with the launcher's stage/team/skill choices
+// folded into its meta, so the rest of the app can stay unaware of how it was
+// started.
+function applyLauncherSettings(raw, stages, teams, skill) {
   var meta = Object.assign({}, raw.meta);
   if (Array.isArray(stages)) {
     meta.stages = stages.slice(0);
   }
   if (teams === 1 || teams === 2) {
     meta.teams = teams;
+  }
+  // Picking a level explicitly means it wins over a pinned wallsTimeLimit:
+  // otherwise the file's own clock would quietly defeat the choice.
+  if (game_GameState.SKILL_ORDER.includes(skill)) {
+    meta.skill = skill;
+    delete meta.wallsTimeLimit;
   }
   return Object.assign({}, raw, {
     meta: meta
@@ -2548,6 +2632,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       availableStages: null,
       // all stages the pending game contains
       teamChoice: 2,
+      skillChoice: null,
+      // null = whatever the game file asks for
       urlInput: ''
     };
     _this.timerInput = /*#__PURE__*/(react_production_min_namespaceFn().createRef)();
@@ -2595,6 +2681,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handlePickGame = _this.handlePickGame.bind(_this);
     _this.handleStageToggle = _this.handleStageToggle.bind(_this);
     _this.handleTeamChoice = _this.handleTeamChoice.bind(_this);
+    _this.handleSkillChoice = _this.handleSkillChoice.bind(_this);
     _this.handleUrlChange = _this.handleUrlChange.bind(_this);
     _this.handleUrlLoad = _this.handleUrlLoad.bind(_this);
     _this.handleFileLoad = _this.handleFileLoad.bind(_this);
@@ -2661,11 +2748,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var stagesParam = params.get('stages');
       var teamsParam = params.get('teams');
       var solo = params.get('solo');
+      var skillParam = (params.get('skill') || '').trim().toLowerCase();
       this.deepLink = {
         stages: stagesParam ? stagesParam.split(',').map(function (s) {
           return s.trim();
         }) : null,
         teams: teamsParam === '1' || solo === '1' || solo === 'true' ? 1 : teamsParam === '2' ? 2 : null,
+        skill: game_GameState.SKILL_ORDER.includes(skillParam) ? skillParam : null,
         game: params.get('game')
       };
       if (this.deepLink.game) this.loadGameRaw(this.deepLink.game, this.deepLink.game);
@@ -2681,6 +2770,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
       var stages = available;
       var teams = probe.getNumTeams();
+      var skill = null;
       if (this.deepLink) {
         if (Array.isArray(this.deepLink.stages)) {
           var wanted = this.deepLink.stages.map(normaliseStage).filter(function (s) {
@@ -2689,6 +2779,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           if (wanted.length > 0) stages = wanted;
         }
         if (this.deepLink.teams) teams = this.deepLink.teams;
+        if (this.deepLink.skill) skill = this.deepLink.skill;
       }
       return {
         pending: {
@@ -2698,7 +2789,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         pendingError: null,
         availableStages: available,
         stageChoices: stages,
-        teamChoice: teams
+        teamChoice: teams,
+        skillChoice: skill
       };
     }
   }, {
@@ -2753,6 +2845,14 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
     }
   }, {
+    key: "handleSkillChoice",
+    value: function handleSkillChoice(e) {
+      var value = e.target.value;
+      this.setState({
+        skillChoice: value === '' ? null : value
+      });
+    }
+  }, {
     key: "handleUrlChange",
     value: function handleUrlChange(e) {
       this.setState({
@@ -2795,7 +2895,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       // Only pin meta.stages when the host has narrowed the rounds; leaving it
       // off keeps the file's own meta intact.
       var stages = state.stageChoices && state.stageChoices.length > 0 && state.stageChoices.length < available.length ? state.stageChoices : null;
-      var withMeta = applyLauncherSettings(raw, stages, state.teamChoice);
+      var withMeta = applyLauncherSettings(raw, stages, state.teamChoice, state.skillChoice);
       this.setState({
         game: new game_GameState(parseGame(withMeta)),
         showConfig: false
@@ -3207,6 +3307,40 @@ var GameUI = /*#__PURE__*/function (_Component) {
           htmlFor: "stage-".concat(s)
         }, STAGE_LABELS[s] || s));
       });
+      var fileSkill = state.pending && state.pending.raw && state.pending.raw.meta ? state.pending.raw.meta.skill : null;
+      var effectiveSkillName = state.skillChoice || (game_GameState.SKILL_ORDER.includes(fileSkill) ? fileSkill : game_GameState.DEFAULT_SKILL);
+      var effectiveSkill = game_GameState.SKILL_LEVELS[effectiveSkillName];
+      var skillBoxes = [/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "form-check form-check-inline",
+        key: "file"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        className: "form-check-input",
+        type: "radio",
+        name: "skill",
+        id: "skill-file",
+        value: "",
+        checked: state.skillChoice == null,
+        onChange: this.handleSkillChoice
+      }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+        className: "form-check-label",
+        htmlFor: "skill-file"
+      }, "As the game file asks"))].concat(game_GameState.SKILL_ORDER.map(function (name) {
+        return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+          className: "form-check form-check-inline",
+          key: name
+        }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+          className: "form-check-input",
+          type: "radio",
+          name: "skill",
+          id: "skill-".concat(name),
+          value: name,
+          checked: state.skillChoice === name,
+          onChange: _this6.handleSkillChoice
+        }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
+          className: "form-check-label",
+          htmlFor: "skill-".concat(name)
+        }, game_GameState.SKILL_LEVELS[name].label));
+      }));
       return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "modal",
         style: {
@@ -3220,7 +3354,12 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "modal-header"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h5", {
         className: "modal-title"
-      }, "Pi Connect")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "Pi Connect"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        className: "ml-auto",
+        href: "manual.html",
+        target: "_blank",
+        rel: "noopener noreferrer"
+      }, "How to play")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "modal-body text-left"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h6", null, "Game"), gameList, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row"
@@ -3285,7 +3424,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
         className: "form-check-label",
         htmlFor: "teams-2"
-      }, "Two teams (head to head)")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("hr", null), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+      }, "Two teams (head to head)")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h6", {
+        className: "mt-3"
+      }, "Skill level"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "text-muted mb-1"
+      }, "Sets the wall's clock, how many wrong guesses it allows and whether Reveal may finish it."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", null, skillBoxes), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "mb-1"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, effectiveSkill.label), ": ", effectiveSkill.blurb), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("hr", null), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
         className: "mb-1"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         onClick: this.handleCoinToss,
@@ -3331,6 +3476,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }));
       }
       var timer = game.timer;
+      var skill = game.getSkill();
       var progressVal = timer.progressVal;
       var timerRed = timer.isExpired();
       var startStopButton = timer.isRunning() ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
@@ -3356,6 +3502,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
         progressVal: progressVal,
         isRevealed: game.isRevealed,
         strikes: game.wall.strikes,
+        lives: skill.lives,
+        livesFrom: skill.livesFrom,
+        skillLabel: skill.label,
         lifeToken: game.game.meta.wallLifeToken,
         selected: game.wall.selected,
         found: game.wall.found,
@@ -3481,6 +3630,15 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "btn btn-md btn-warning".concat(numTeams > 1 ? '' : ' disabled'),
         onClick: this.handleTurn
       }, "Turn")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "d-flex align-items-center ml-2",
+        title: skill.blurb
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+        className: "badge badge-info",
+        style: {
+          fontSize: '13px',
+          padding: '7px 8px'
+        }
+      }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group ml-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",

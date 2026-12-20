@@ -8,6 +8,11 @@
 #
 #   tools/publish-game.sh mygame.json
 #   tools/publish-game.sh mygame.json --name "Christmas wall" --desc "One wall, solo"
+#   tools/publish-game.sh mygame.json --skill hard --name "A wall, no mercy"
+#
+# --skill easy|standard|hard sets the level of difficulty the launcher opens the
+# game at (the clock, the number of wrong guesses, and whether Reveal may finish
+# the wall). It overrides whatever the spec asks for.
 #   tools/publish-game.sh --list
 #   tools/publish-game.sh --remove mygame
 #
@@ -99,17 +104,18 @@ fi
 
 # ---------------------------------------------------------------------- args
 SPEC="${1:-}"
-[ -n "$SPEC" ] || die "usage: publish-game.sh SPEC.json [--name NAME] [--slug SLUG] [--desc TEXT]"
+[ -n "$SPEC" ] || die "usage: publish-game.sh SPEC.json [--name NAME] [--slug SLUG] [--desc TEXT] [--skill easy|standard|hard]"
 [ -f "$SPEC" ] || die "no such spec file: $SPEC"
 [ -f "$MAKER" ] || die "pi-connect-maker not found at $MAKER (set MAKER=/path/to/index.js)"
 shift
 
-NAME=""; SLUG=""; DESC=""
+NAME=""; SLUG=""; DESC=""; SKILL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) NAME="${2:-}"; shift ;;
     --slug) SLUG="${2:-}"; shift ;;
     --desc|--description) DESC="${2:-}"; shift ;;
+    --skill) SKILL="${2:-}"; shift ;;
     *) die "unknown option $1" ;;
   esac
   shift
@@ -118,6 +124,24 @@ done
 [ -n "$SLUG" ] || SLUG="$(basename "$SPEC" .json | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//')"
 [ -n "$NAME" ] || NAME="$SLUG"
 [ -n "$DESC" ] || DESC="Added $(date +%Y-%m-%d)"
+
+# --skill is folded into the spec rather than passed to the maker, so it works
+# for a hand-written spec and for an already-built game file alike.
+if [ -n "$SKILL" ]; then
+  case "$SKILL" in
+    easy|standard|hard) ;;
+    *) die "--skill must be easy, standard or hard" ;;
+  esac
+  "$PYTHON" - "$SPEC" "$SKILL" "$TMP/spec.json" <<'SKILLSPEC'
+import json, sys
+spec = json.load(open(sys.argv[1]))
+meta = spec.setdefault("meta", {})
+meta["skill"] = sys.argv[2]
+meta.pop("wallsTimeLimit", None)
+json.dump(spec, open(sys.argv[3], "w"), indent=2)
+SKILLSPEC
+  SPEC="$TMP/spec.json"
+fi
 
 echo "=== building $SPEC with pi-connect-maker ==="
 node "$MAKER" --from-json "$SPEC" --out "$TMP/$SLUG.json"

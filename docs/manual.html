@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pi Connect — how to play</title>
+<style>
+  :root { --ink:#1b1b1b; --dim:#6b6b6b; --line:#e2e2e2; --amber:#b8860b; --bg:#fbfaf7; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 32px 22px 80px; }
+  h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -.01em; }
+  h2 { font-size: 21px; margin: 40px 0 8px; padding-top: 18px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 22px 0 4px; }
+  p, li { color: #262626; }
+  .lede { color: var(--dim); margin-top: 0; }
+  code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+              font-size: .88em; background: #f1efe9; border: 1px solid var(--line);
+              border-radius: 4px; padding: 1px 5px; }
+  kbd { background:#fff; border-bottom-width:2px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f4f2ec; font-weight: 600; }
+  .btnname { white-space: nowrap; font-weight: 600; }
+  .note { background: #fff8e6; border: 1px solid #f0e0b0; border-left: 4px solid var(--amber);
+          border-radius: 6px; padding: 10px 14px; margin: 16px 0; }
+  .note p { margin: 0; }
+  .swatch { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px;
+            vertical-align: baseline; border:1px solid rgba(0,0,0,.15); }
+  .top { display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  .top a { color: var(--amber); }
+  ol, ul { padding-left: 22px; }
+  li { margin: 4px 0; }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <h1>Pi Connect — how to play</h1>
+  <a href="./">← back to the games</a>
+</div>
+<p class="lede">A house copy of the <em>Only Connect</em> rounds. Any game can be played whole or as a
+single round, by one team or two.</p>
+
+<h2>Getting in</h2>
+<p>The site lives at <strong>https://connect.raguenaud.org</strong> and asks for a password the moment
+you arrive. Your browser will remember it after the first time.</p>
+<table>
+  <tr><th>User</th><td><code>connect</code></td></tr>
+  <tr><th>Password</th><td><code>raven-candle-sage-44</code></td></tr>
+</table>
+<p>If you ever land on a page that only says <em>401 Unauthorized</em>, the browser has forgotten the
+password: reload, or open the site in a private window to be asked again.</p>
+
+<h2>Before you start — the launcher</h2>
+<p>Everything opens on the launcher. Nothing is running yet; this is where you set the game up.</p>
+<table>
+  <tr><th>Game</th><td>A list of the games on the site. Click one to choose it. The chosen one is highlighted, and the round and team boxes below are filled in to match it.</td></tr>
+  <tr><th>Load from a file</th><td>Open a game file from your own computer (a <code>.json</code> file). Nothing is uploaded anywhere — the page reads it in the browser.</td></tr>
+  <tr><th>Load from a URL</th><td>The same, but from a web address.</td></tr>
+  <tr><th>Rounds to play</th><td>Tick or untick <strong>Connections</strong>, <strong>Sequences</strong>, <strong>Wall</strong> and <strong>Vowels</strong>. A game can be one round on its own — the Brooklyn wall, say. Unticking is how you play “just the wall”.</td></tr>
+  <tr><th>Teams</th><td><strong>One team</strong> to solve the puzzles on your own; <strong>Two teams</strong> for head to head, with buzzers.</td></tr>
+  <tr><th>Skill level</th><td>How hard the wall should be — see the next section. “As the game file asks” leaves the game’s own choice alone.</td></tr>
+  <tr><th>Coin toss</th><td>Click it to settle who goes first. The result is shown next to the link, and the winning side’s team card glows.</td></tr>
+  <tr><th>Start</th><td>Begin. <strong>Cancel</strong> closes the launcher and leaves you where you were.</td></tr>
+</table>
+<div class="note"><p><strong>How to play</strong> — the link in the top-right of the launcher — opens this page. You can get
+back to the launcher at any time with the <span class="btnname">Config</span> button.</p></div>
+
+<h2>Skill levels</h2>
+<p>The level changes the <em>wall</em>: how long its clock runs, how many wrong guesses it allows, and
+whether the Reveal button may finish it for you. The level in force is shown on screen, next to the
+timer, while you play.</p>
+<table>
+  <tr><th>Level</th><th>Clock</th><th>Wrong guesses</th><th>They start counting</th><th>Reveal</th></tr>
+  <tr><td class="btnname">Easy</td><td>5:00</td><td>five</td><td>once two groups are found</td><td>finishes the wall</td></tr>
+  <tr><td class="btnname">Standard</td><td>2:30</td><td>three</td><td>once two groups are found</td><td>finishes the wall</td></tr>
+  <tr><td class="btnname">Hard</td><td>1:30</td><td>two</td><td>from the very first guess</td><td>does not finish it</td></tr>
+</table>
+<p>On <strong>Hard</strong> the wall has to be solved: <span class="btnname">Reveal</span> stays greyed out until the last
+group is in. On the other levels it completes the wall and stops the clock — useful when you have had
+enough and want to see the answers.</p>
+
+<h2>The screen while you play</h2>
+<p>Three bands, top to bottom:</p>
+<ol>
+  <li><strong>The team cards.</strong> One per team. The name is editable — click it and type. The big number is the
+      score, and it can be typed over directly, or nudged with the little <kbd>+</kbd> and <kbd>−</kbd>. The card of
+      whichever team is playing glows.</li>
+  <li><strong>The puzzle.</strong> The wall of sixteen tiles, four clues, a vowel category, or the panel that asks you
+      which puzzle you want next.</li>
+  <li><strong>The toolbar.</strong> Every control, described below.</li>
+</ol>
+
+<h2>The buttons, one by one</h2>
+<table>
+  <tr><th>Button</th><th>What it does</th></tr>
+  <tr><td class="btnname">Start</td><td>Starts the clock for the puzzle in front of you. It becomes <strong>Stop</strong> while the clock is running.</td></tr>
+  <tr><td class="btnname">Stop</td><td>Pauses the clock. Press <strong>Start</strong> again to carry on where you left off.</td></tr>
+  <tr><td class="btnname">Reset</td><td>Puts the clock back to this round’s full time and clears any typing in the timer box.</td></tr>
+  <tr><td class="btnname">0:00</td><td>The clock itself, and it is also a box: type a time such as <code>1:30</code> to set the clock to that
+      amount, which is handy for giving a team “the last minute”. It turns red when time is up.</td></tr>
+  <tr><td class="btnname">✓</td><td>Marks the answer you have just heard as <em>right</em>. It adds the points and reveals the answer.</td></tr>
+  <tr><td class="btnname">✗</td><td>Marks it <em>wrong</em>. In a two-team round this hands the puzzle to the other team; in a solo game it reveals the answer.</td></tr>
+  <tr><td class="btnname">Prev</td><td>Back a clue within the puzzle (clues are revealed one at a time).</td></tr>
+  <tr><td class="btnname">Next</td><td>Forward a clue, or on to the next round once the round is done.</td></tr>
+  <tr><td class="btnname">Back</td><td>Abandons this puzzle and returns to the panel where you choose which puzzle to play next. On a wall it also passes the turn.</td></tr>
+  <tr><td class="btnname">Config</td><td>Reopens the launcher: change the game, the rounds, the teams, the skill level — or start a different game altogether.</td></tr>
+  <tr><td class="btnname">Turn</td><td>Swaps which team is playing. Only in a two-team game; the glowing card shows whose turn it is.</td></tr>
+  <tr><td class="btnname">Reveal</td><td>Shows the answer. On a wall it fills in every group you have not found yet (except on Hard, where it is not available until the wall is finished).</td></tr>
+  <tr><td class="btnname">◄ ►</td><td>The two buzzer buttons, in a two-team vowel round: the first team to buzz presses their side, and the arrows decide who answers.</td></tr>
+</table>
+
+<h2>The wall</h2>
+<p>Sixteen tiles, four hidden groups of four. This is the round that needs no host: everything happens on the tiles.</p>
+<h3>Playing it</h3>
+<ol>
+  <li><strong>Click four tiles</strong> that you think belong together. They go dark as you pick them.</li>
+  <li><strong>If the four are a group</strong>, the row locks, turns its own colour, and the group’s name appears at the
+      bottom of the screen. The tiles you have left <strong>reflow upwards</strong> to fill the space, keeping their order.
+      You score for each group found.</li>
+  <li><strong>If they are not</strong>, the four tiles clear again after a moment so you can try something else. On a
+      two-team game that is a wrong guess, and the turn passes.</li>
+  <li><strong>Keep going</strong> until all four groups are in. Finding the third group also hands you the fourth: there
+      is only one set of four left.</li>
+</ol>
+<h3>The lives</h3>
+<p>Once the lives row appears under the wall, each wrong guess costs one. They are drawn as π symbols; a wrong
+guess turns one into a red ✗. When the last one goes, the wall is over and the clock stops. How many you get,
+and when they start counting, is the skill level.</p>
+<p>The bar beside the lives is the clock draining. When it empties, the tiles stop responding.</p>
+<h3>The four colours</h3>
+<p>Each solved group keeps its own colour, so you can see at a glance which rows are settled:</p>
+<p>
+  <span class="swatch" style="background:#28a745"></span>first &nbsp;
+  <span class="swatch" style="background:#dc3545"></span>second &nbsp;
+  <span class="swatch" style="background:#ffc107"></span>third &nbsp;
+  <span class="swatch" style="background:#17a2b8"></span>fourth
+</p>
+<div class="note"><p><strong>No host needed.</strong> Because the wall scores itself, it is the round to play when you just
+want to sit down and solve something. One team, one wall, no talking over the top of anyone.</p></div>
+
+<h2>Connections and Sequences</h2>
+<p>Four clues and the one thing that links them. The clues are turned over one at a time with
+<span class="btnname">Next</span>, and the value falls as they come: <strong>5 → 3 → 2 → 1</strong>. The number printed
+above a clue is what answering <em>now</em> is worth.</p>
+<p><strong>Nothing is ever typed.</strong> The team says their answer out loud and the host marks it:</p>
+<table>
+  <tr><th class="btnname">✓</th><td>Right. The team scores what the clue they answered at was worth, the answer
+      appears underneath, and the clock stops.</td></tr>
+  <tr><th class="btnname">✗</th><td>Wrong. In a two-team game the <em>same</em> puzzle passes across to the other team — the
+      clues stay as they are and they get one go; a second ✗ reveals the answer. In a one-team game there is nobody
+      to pass to, so it simply reveals the answer and stops the clock.</td></tr>
+</table>
+<p><strong>Sequences</strong> work the same way, except only three of the four items are ever turned over: the fourth
+slot stays a <strong>?</strong>, and the answer is whatever belongs in it.</p>
+<div class="note"><p>Once the answer is revealed the clock has stopped and <span class="btnname">Next</span> goes
+dead. Press <span class="btnname">Back</span> to return to that round’s chooser — a grid of hieroglyph tiles, one per
+puzzle, the ones already answered greyed out — and pick the next one.</p></div>
+
+<h2>Vowels</h2>
+<p>A category is announced, then a run of consonants with the vowels taken out; the team has to say the words.
+In a two-team game the teams buzz with <span class="btnname">◄</span> and <span class="btnname">►</span>, and a wrong answer
+hands the rest to the other team.</p>
+
+<h2>One team or two</h2>
+<table>
+  <tr><th>One team</th><td>No buzzers, no turn, no passing: you are solving the puzzles. Wrong answers simply reveal the answer and move on. The score is still kept, so you can try the same wall again and compare.</td></tr>
+  <tr><th>Two teams</th><td>Head to head. The glowing card is the team in play, <span class="btnname">Turn</span> swaps them, and a wrong answer passes the puzzle across. Game controllers can be plugged in and used as buzzers — plug them in before you start and the launcher will show them.</td></tr>
+</table>
+
+<h2>Links that set the game up for you</h2>
+<p>You can send someone straight into a game, and into a single round of it, by putting things after the
+site address:</p>
+<table>
+  <tr><td><code>?game=games/published/b99-wall.json</code></td><td>Open that game.</td></tr>
+  <tr><td><code>&amp;stages=wall</code></td><td>Play only that round. Comma-separate for more than one, e.g. <code>stages=wall,vowels</code>.</td></tr>
+  <tr><td><code>&amp;teams=1</code> or <code>&amp;solo=1</code></td><td>One team. <code>&amp;teams=2</code> for head to head.</td></tr>
+  <tr><td><code>&amp;skill=hard</code></td><td>Open it at that skill level. <code>easy</code>, <code>standard</code> or <code>hard</code>.</td></tr>
+</table>
+<p>For example:
+<br><code>https://connect.raguenaud.org/?game=games/published/b99-wall.json&amp;stages=wall&amp;teams=1&amp;skill=hard</code></p>
+
+<h2>Adding a game of your own</h2>
+<p>Games are plain JSON files, and a wall is four groups of four tiles:</p>
+<table>
+  <tr><td><code>meta</code></td><td>Which rounds the game contains (<code>stages</code>), how many teams (<code>teams</code>), and the
+      difficulty (<code>skill</code>: <code>easy</code>, <code>standard</code> or <code>hard</code>).</td></tr>
+  <tr><td><code>connections</code>, <code>sequences</code></td><td>Puzzles of four clues plus the answer, e.g.
+      <code>{ "solution": "Terms for zero", "data": ["LOVE", "ZIP", "NIL", "GOOSE-EGG"] }</code>.</td></tr>
+  <tr><td><code>walls</code></td><td>One entry per wall, with exactly four <code>groups</code>, each with exactly four tiles. An
+      optional <code>perm</code> fixes the order the tiles appear in.</td></tr>
+  <tr><td><code>vowels</code></td><td>A <code>desc</code> (the category) and four <code>data</code> items.</td></tr>
+</table>
+<p>To put one on the site, an agent (or you) runs:</p>
+<p><code>tools/publish-game.sh mywall.json --name "Christmas wall" --desc "One wall, solo" --skill standard</code></p>
+<p>It builds the file, checks every wall really is four groups of four, uploads it and adds it to the launcher.
+No rebuild of the site is needed, and redeploying the site never removes a published game.
+<code>--list</code> shows what is up; <code>--remove mywall</code> takes one down.</p>
+
+<footer>
+  Pi Connect — a fork of <em>pi-connect</em>, run for the house. Anything wrong here is worth fixing in
+  <code>src/static/manual.html</code>.
+</footer>
+</div>
+</body>
+</html>

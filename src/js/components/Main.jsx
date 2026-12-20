@@ -46,15 +46,22 @@ function normaliseStage(name) {
 	}
 }
 
-// Shallow-copy a raw game file with the launcher's stage/team choices folded
-// into its meta, so the rest of the app can stay unaware of how it was started.
-function applyLauncherSettings(raw, stages, teams) {
+// Shallow-copy a raw game file with the launcher's stage/team/skill choices
+// folded into its meta, so the rest of the app can stay unaware of how it was
+// started.
+function applyLauncherSettings(raw, stages, teams, skill) {
 	const meta = Object.assign({}, raw.meta);
 	if (Array.isArray(stages)) {
 		meta.stages = stages.slice(0);
 	}
 	if (teams === 1 || teams === 2) {
 		meta.teams = teams;
+	}
+	// Picking a level explicitly means it wins over a pinned wallsTimeLimit:
+	// otherwise the file's own clock would quietly defeat the choice.
+	if (GameState.SKILL_ORDER.includes(skill)) {
+		meta.skill = skill;
+		delete meta.wallsTimeLimit;
 	}
 	return Object.assign({}, raw, { meta });
 }
@@ -75,6 +82,7 @@ class GameUI extends Component {
 			stageChoices: null,     // array of stage names currently ticked
 			availableStages: null,  // all stages the pending game contains
 			teamChoice: 2,
+			skillChoice: null,      // null = whatever the game file asks for
 			urlInput: '',
 		};
 
@@ -123,6 +131,7 @@ class GameUI extends Component {
 		this.handlePickGame = this.handlePickGame.bind(this);
 		this.handleStageToggle = this.handleStageToggle.bind(this);
 		this.handleTeamChoice = this.handleTeamChoice.bind(this);
+		this.handleSkillChoice = this.handleSkillChoice.bind(this);
 		this.handleUrlChange = this.handleUrlChange.bind(this);
 		this.handleUrlLoad = this.handleUrlLoad.bind(this);
 		this.handleFileLoad = this.handleFileLoad.bind(this);
@@ -172,10 +181,12 @@ class GameUI extends Component {
 		const stagesParam = params.get('stages');
 		const teamsParam = params.get('teams');
 		const solo = params.get('solo');
+		const skillParam = (params.get('skill') || '').trim().toLowerCase();
 		this.deepLink = {
 			stages: stagesParam ? stagesParam.split(',').map((s) => s.trim()) : null,
 			teams: (teamsParam === '1' || solo === '1' || solo === 'true') ? 1
 				: (teamsParam === '2') ? 2 : null,
+			skill: GameState.SKILL_ORDER.includes(skillParam) ? skillParam : null,
 			game: params.get('game'),
 		};
 		if (this.deepLink.game)
@@ -188,6 +199,7 @@ class GameUI extends Component {
 		const available = probe.getEnabledStages().map((s) => s.name);
 		let stages = available;
 		let teams = probe.getNumTeams();
+		let skill = null;
 		if (this.deepLink) {
 			if (Array.isArray(this.deepLink.stages)) {
 				const wanted = this.deepLink.stages
@@ -198,6 +210,8 @@ class GameUI extends Component {
 			}
 			if (this.deepLink.teams)
 				teams = this.deepLink.teams;
+			if (this.deepLink.skill)
+				skill = this.deepLink.skill;
 		}
 		return {
 			pending: { name, raw },
@@ -205,6 +219,7 @@ class GameUI extends Component {
 			availableStages: available,
 			stageChoices: stages,
 			teamChoice: teams,
+			skillChoice: skill,
 		};
 	}
 
@@ -246,6 +261,11 @@ class GameUI extends Component {
 		this.setState({ teamChoice: parseInt(e.target.value) });
 	}
 
+	handleSkillChoice(e) {
+		const value = e.target.value;
+		this.setState({ skillChoice: value === '' ? null : value });
+	}
+
 	handleUrlChange(e) {
 		this.setState({ urlInput: e.target.value });
 	}
@@ -284,7 +304,8 @@ class GameUI extends Component {
 			state.stageChoices.length > 0 &&
 			state.stageChoices.length < available.length)
 			? state.stageChoices : null;
-		const withMeta = applyLauncherSettings(raw, stages, state.teamChoice);
+		const withMeta = applyLauncherSettings(raw, stages, state.teamChoice,
+			state.skillChoice);
 		this.setState({
 			game: new GameState(parseGame(withMeta)),
 			showConfig: false,
@@ -553,12 +574,40 @@ class GameUI extends Component {
 				</label>
 			</div>
 		));
+		const fileSkill = (state.pending && state.pending.raw &&
+			state.pending.raw.meta) ? state.pending.raw.meta.skill : null;
+		const effectiveSkillName = state.skillChoice ||
+			(GameState.SKILL_ORDER.includes(fileSkill) ?
+				fileSkill : GameState.DEFAULT_SKILL);
+		const effectiveSkill = GameState.SKILL_LEVELS[effectiveSkillName];
+		const skillBoxes = [(
+			<div className="form-check form-check-inline" key="file">
+				<input className="form-check-input" type="radio" name="skill"
+					id="skill-file" value="" checked={state.skillChoice == null}
+					onChange={this.handleSkillChoice} />
+				<label className="form-check-label" htmlFor="skill-file">
+					As the game file asks
+				</label>
+			</div>
+		)].concat(GameState.SKILL_ORDER.map((name) => (
+			<div className="form-check form-check-inline" key={name}>
+				<input className="form-check-input" type="radio" name="skill"
+					id={`skill-${name}`} value={name}
+					checked={state.skillChoice === name}
+					onChange={this.handleSkillChoice} />
+				<label className="form-check-label" htmlFor={`skill-${name}`}>
+					{GameState.SKILL_LEVELS[name].label}
+				</label>
+			</div>
+		)));
 		return (
 			<div className="modal" style={{ display: 'block' }}>
 				<div className="modal-dialog modal-dialog-centered modal-lg">
 					<div className="modal-content">
 						<div className="modal-header">
 							<h5 className="modal-title">Pi Connect</h5>
+							<a className="ml-auto" href="manual.html" target="_blank"
+								rel="noopener noreferrer">How to play</a>
 						</div>
 						<div className="modal-body text-left">
 							<h6>Game</h6>
@@ -611,6 +660,16 @@ class GameUI extends Component {
 									Two teams (head to head)
 								</label>
 							</div>
+
+							<h6 className="mt-3">Skill level</h6>
+							<p className="text-muted mb-1">
+								Sets the wall's clock, how many wrong guesses it allows and
+								whether Reveal may finish it.
+							</p>
+							<div>{skillBoxes}</div>
+							<p className="mb-1">
+								<strong>{effectiveSkill.label}</strong>: {effectiveSkill.blurb}
+							</p>
 
 							<hr />
 							<p className="mb-1">
@@ -668,6 +727,7 @@ class GameUI extends Component {
 			/>);
 		}
 		const timer = game.timer;
+		const skill = game.getSkill();
 		const progressVal = timer.progressVal;
 		const timerRed = timer.isExpired();
 
@@ -705,7 +765,7 @@ class GameUI extends Component {
 			(substage == GameState.SUBSTAGE_CHOOSE) ?
 				<ChoosePanel numChoices={numPanelChoices} chosen={game.chosen} header={chooseHeader} onClick={this.handleChooseClick} />
 			: (stage == GameState.STAGE_WALL) ?
-				<WallPanel data={game.game.walls[game.puzzleIndex]} index={game.clueIndex} progressVal={progressVal} isRevealed={game.isRevealed} strikes={game.wall.strikes} lifeToken={game.game.meta.wallLifeToken} selected={game.wall.selected} found={game.wall.found} onClick={this.handleWallClick} />
+				<WallPanel data={game.game.walls[game.puzzleIndex]} index={game.clueIndex} progressVal={progressVal} isRevealed={game.isRevealed} strikes={game.wall.strikes} lives={skill.lives} livesFrom={skill.livesFrom} skillLabel={skill.label} lifeToken={game.game.meta.wallLifeToken} selected={game.wall.selected} found={game.wall.found} onClick={this.handleWallClick} />
 			: (this.state.game.isConnectionsTypeStage()) ?
 				<ConnectionsPanel data={(stage == GameState.STAGE_CONNECTIONS) ? game.game.connections[game.puzzleIndex] : game.game.sequences[game.puzzleIndex]} index={game.clueIndex} progressVal={progressVal} isRevealed={game.isRevealed} isActive={isActive} />
 			: (stage == GameState.STAGE_VOWELS) ?
@@ -803,6 +863,12 @@ class GameUI extends Component {
 						<button type="button" className={`btn btn-md btn-warning${numTeams > 1 ? '' : ' disabled'}`} onClick={this.handleTurn}>
 							Turn
 						</button>
+					</div>
+					<div className="d-flex align-items-center ml-2" title={skill.blurb}>
+						<span className="badge badge-info" style={{
+							fontSize: '13px',
+							padding: '7px 8px'
+						}}>{skill.label}</span>
 					</div>
 					<div className="btn-group ml-2">
 						<button type="button" className={`btn btn-md btn-info${game.isRevealEnabled() ? '' : ' disabled'}`} onClick={this.handleReveal}>

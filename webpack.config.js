@@ -7,6 +7,10 @@ const CopyWebpackPlugin = require('copy-webpack-plugin')
 // into the build so the launcher can fetch games/index.json from the site root.
 const GAMES_DIR = path.resolve(__dirname, 'games');
 
+// The manual is a plain HTML page, deliberately kept out of the React bundle so
+// it can be read (and edited) without a build. It is copied to the site root.
+const STATIC_DIR = path.resolve(__dirname, 'src/static');
+
 module.exports = {
 	module: {
 		rules: [{
@@ -38,6 +42,9 @@ module.exports = {
 		}),
 		...(fs.existsSync(GAMES_DIR) ? [new CopyWebpackPlugin({
 			patterns: [{ from: GAMES_DIR, to: 'games' }]
+		})] : []),
+		...(fs.existsSync(STATIC_DIR) ? [new CopyWebpackPlugin({
+			patterns: [{ from: STATIC_DIR, to: '.' }]
 		})] : [])
 	],
 	devtool: 'source-map',

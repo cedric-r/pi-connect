@@ -7,6 +7,46 @@ const WALL_TIMEOUT = 2.5 * 60 * 1000;
 const WALL_WRONG_GUESS_TIMEOUT = 0.5 * 1000;
 const VOWELS_TIMEOUT = 90 * 1000;
 
+// Skill levels decide how forgiving a round is: how long its clock runs, how
+// many wrong guesses the wall allows, and whether those guesses count from the
+// first attempt or only once the wall is half solved. A game names one in
+// meta.skill and the launcher can override it, so the same wall can be played
+// at another level without editing the file.
+
+// The three levels, and what each one changes. 'livesFrom' is the number of
+// groups that must be found before a wrong guess starts costing a life: 2 keeps
+// the opening exploratory guesses free (the original behaviour), 0 is strict.
+const SKILL_LEVELS = {
+	easy: {
+		label: 'Easy',
+		time: 5 * 60 * 1000,
+		lives: 5,
+		livesFrom: 2,
+		revealCompletes: true,
+		blurb: 'Five minutes on the clock and five wrong guesses, which start ' +
+			'counting once you have found two groups. Reveal finishes the wall.'
+	},
+	standard: {
+		label: 'Standard',
+		time: WALL_TIMEOUT,
+		lives: 3,
+		livesFrom: 2,
+		revealCompletes: true,
+		blurb: 'Two and a half minutes and three wrong guesses, which start ' +
+			'counting once you have found two groups. Reveal finishes the wall.'
+	},
+	hard: {
+		label: 'Hard',
+		time: 90 * 1000,
+		lives: 2,
+		livesFrom: 0,
+		revealCompletes: false,
+		blurb: 'Ninety seconds and only two wrong guesses, counting from your ' +
+			'first attempt. Reveal will not finish the wall for you.'
+	}
+};
+const DEFAULT_SKILL = 'standard';
+
 // Canonical stage identifiers, in the order they are played.
 const STAGE_ORDER = ['connections', 'sequences', 'wall', 'vowels'];
 
@@ -71,6 +111,18 @@ class GameState {
 		}
 		return 2;
 	}
+	// The skill level in force. meta.skill names one of SKILL_LEVELS; anything
+	// missing or unrecognised falls back to the default rather than failing.
+	getSkillName() {
+		const meta = this.game.meta || {};
+		const want = String(meta.skill == undefined ?
+			DEFAULT_SKILL : meta.skill).trim().toLowerCase();
+		return (want in SKILL_LEVELS) ? want : DEFAULT_SKILL;
+	}
+	getSkill() {
+		return Object.assign({ name: this.getSkillName() },
+			SKILL_LEVELS[this.getSkillName()]);
+	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
 		return [
@@ -126,8 +178,12 @@ class GameState {
 					this.game.meta.sequencesTimeLimit : CONNECTIONS_TIMEOUT;
 			}
 			case GameState.STAGE_WALL: {
-				return (this.game.meta.wallsTimeLimit != undefined) ?
-					this.game.meta.wallsTimeLimit : WALL_TIMEOUT;
+				// An explicit number wins, unless the skill level is the one
+				// doing the talking: the launcher drops wallsTimeLimit when the
+				// host picks a level, so that level's clock applies.
+				if (this.game.meta.wallsTimeLimit != undefined)
+					return this.game.meta.wallsTimeLimit;
+				return this.getSkill().time;
 			}
 			case GameState.STAGE_VOWELS: {
 				return (this.game.meta.vowelsTimeLimit != undefined) ?
@@ -237,8 +293,15 @@ class GameState {
 		return this.substage != GameState.SUBSTAGE_CHOOSE;
 	}
 	isRevealEnabled() {
-		return this.substage != GameState.SUBSTAGE_CHOOSE &&
-			this.substage != GameState.SUBSTAGE_CATEGORY;
+		if (this.substage == GameState.SUBSTAGE_CHOOSE ||
+				this.substage == GameState.SUBSTAGE_CATEGORY)
+			return false;
+		// Hard walls have to be solved: Reveal is dead until the last group is in.
+		if (this.stage == GameState.STAGE_WALL &&
+				this.wall.found.length != 4 &&
+				!this.getSkill().revealCompletes)
+			return false;
+		return true;
 	}
 	isCorrectWrongEnabled() {
 		if (this.isRevealed)
@@ -496,7 +559,8 @@ class GameState {
 			return this;
 		if (this.wall.wrongGuessPenalty != null)
 			return this;
-		if (this.wall.strikes == 3)
+		const skill = this.getSkill();
+		if (this.wall.strikes >= skill.lives)
 			return this;
 		// If timeout is zero, then there is no time limit.
 		// Allow players to make selections indefinitely.
@@ -532,10 +596,10 @@ class GameState {
 				}
 			});
 		}
-		const strikes = (this.wall.found.length == 2) ?
+		const strikes = (this.wall.found.length >= skill.livesFrom) ?
 			(this.wall.strikes + 1) : this.wall.strikes;
 		return update(
-			(strikes == 3) ? this.getStopTimer() : this, {
+			(strikes >= skill.lives) ? this.getStopTimer() : this, {
 			wall: {
 				strikes: { $set: strikes },
 				selected: { $set: selected },
@@ -582,5 +646,8 @@ GameState.SUBSTAGE_BUZZED = 2;
 GameState.SUBSTAGE_CATEGORY = 3;
 GameState.SUBSTAGE_CHOOSE = 4;
 GameState.STAGE_ORDER = STAGE_ORDER;
+GameState.SKILL_LEVELS = SKILL_LEVELS;
+GameState.SKILL_ORDER = ['easy', 'standard', 'hard'];
+GameState.DEFAULT_SKILL = DEFAULT_SKILL;
 
 export default GameState;
