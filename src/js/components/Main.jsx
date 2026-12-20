@@ -1207,7 +1207,13 @@ class GameUI extends Component {
 						maxHeight: 'calc(100vh - 3rem)'
 					}}>
 						<div className="modal-header">
-							<h5 className="modal-title">Pi Connect</h5>
+							<h5 className="modal-title">Pi Connect{' · '}
+								<small className="text-muted ml-2" style={{
+									fontSize: '13px'
+								}} title={'Built ' + __BUILD_TIME__}>
+									{__BUILD_ID__}
+								</small>
+							</h5>
 							<a className="ml-auto" href="manual.html" target="_blank"
 								rel="noopener noreferrer">How to play</a>
 						</div>
@@ -1646,6 +1652,12 @@ class GameUI extends Component {
 							fontSize: '13px',
 							padding: '7px 8px'
 						}}>{skill.label}</span>
+					</div>
+					<div className="d-flex align-items-center ml-2" title={
+						'Build ' + __BUILD_ID__ + ', built ' + __BUILD_TIME__}>
+						<span className="text-muted" style={{
+							fontSize: '12px'
+						}}>{__BUILD_ID__}</span>
 					</div>
 					{ (!this.state.live) ? null : (
 						<div className="d-flex align-items-center ml-2" title={blocked ?

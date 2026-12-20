@@ -1,5 +1,7 @@
 const path = require('path');
 const fs = require('fs');
+const { execSync } = require('child_process');
+const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin')
 const CopyWebpackPlugin = require('copy-webpack-plugin')
 
@@ -10,6 +12,30 @@ const GAMES_DIR = path.resolve(__dirname, 'games');
 // The manual is a plain HTML page, deliberately kept out of the React bundle so
 // it can be read (and edited) without a build. It is copied to the site root.
 const STATIC_DIR = path.resolve(__dirname, 'src/static');
+
+// A stamp the household can read straight off the screen, so "which build is
+// this device running?" needs no guessing. The short commit is what `git show`
+// and the deploy log use, so the two can be compared at a glance; "-dirty"
+// means the build was made with uncommitted changes and matches no commit.
+function buildStamp() {
+	let id;
+	try {
+		id = execSync('git rev-parse --short HEAD', { cwd: __dirname })
+			.toString().trim();
+		// docs/ is this build's own output, so it must not count as a change:
+		// otherwise every build would look dirty and the stamp could never be
+		// matched to the commit that produced it.
+		if (execSync("git status --porcelain -- . ':(exclude)docs'",
+				{ cwd: __dirname }).toString().trim())
+			id += '-dirty';
+	} catch (err) {
+		id = 'no-git';
+	}
+	return id;
+}
+
+const BUILD_ID = buildStamp();
+const BUILD_TIME = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
 module.exports = {
 	module: {
@@ -36,6 +62,10 @@ module.exports = {
 		}]
 	},
 	plugins: [
+		new webpack.DefinePlugin({
+			__BUILD_ID__: JSON.stringify(BUILD_ID),
+			__BUILD_TIME__: JSON.stringify(BUILD_TIME)
+		}),
 		new HtmlWebpackPlugin({
 			template: './src/index.html',
 			filename: './index.html'
