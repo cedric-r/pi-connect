@@ -14,18 +14,18 @@
   h2 { font-size: 21px; margin: 40px 0 8px; padding-top: 18px; border-top: 1px solid var(--line); }
   h3 { font-size: 16px; margin: 22px 0 4px; }
   p, li { color: #262626; }
-  .lede { color: var(--dim); margin-top: 0; }
   code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
               font-size: .88em; background: #f1efe9; border: 1px solid var(--line);
               border-radius: 4px; padding: 1px 5px; }
   kbd { background:#fff; border-bottom-width:2px; }
+  code { font-weight: 600; }
   table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
   th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { background: #f4f2ec; font-weight: 600; }
-  .btnname { white-space: nowrap; font-weight: 600; }
-  .note { background: #fff8e6; border: 1px solid #f0e0b0; border-left: 4px solid var(--amber);
-          border-radius: 6px; padding: 10px 14px; margin: 16px 0; }
-  .note p { margin: 0; }
+  blockquote { background: #fff8e6; border: 1px solid #f0e0b0; border-left: 4px solid var(--amber);
+               border-radius: 6px; padding: 10px 14px; margin: 16px 0; }
+  blockquote p { margin: 0; }
+  blockquote p + p { margin-top: 8px; }
   .swatch { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px;
             vertical-align: baseline; border:1px solid rgba(0,0,0,.15); }
   .top { display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; }
@@ -40,345 +40,359 @@
 
 <div class="top">
   <h1>Pi Connect — how to play</h1>
-  <a href="./">← back to the games</a>
+  <a href="./">&larr; back to the games</a>
 </div>
-<p class="lede">A house copy of the <em>Only Connect</em> rounds. Any game can be played whole or as a
-single round, by one team or two.</p>
-
-<h2>Getting in</h2>
-<p>The site lives at <strong>https://connect.raguenaud.org</strong> and asks for a password the moment
-you arrive. Your browser will remember it after the first time.</p>
+<p><a href="./">← back to the games</a></p>
+<p>A house copy of the <em>Only Connect</em> rounds. Any game can be played whole or as a single round, by one team or two.</p>
+<h2 id="getting-in">Getting in</h2>
+<p>The site lives at <strong><a href="https://connect.raguenaud.org">https://connect.raguenaud.org</a></strong> and asks for a password the moment you arrive. Your browser will remember it after the first time.</p>
 <table>
-  <tr><th>User</th><td><code>connect</code></td></tr>
-  <tr><th>Password</th><td><code>raven-candle-sage-44</code></td></tr>
-</table>
-<p>If you ever land on a page that only says <em>401 Unauthorized</em>, the browser has forgotten the
-password: reload, or open the site in a private window to be asked again.</p>
-
-<h2>Before you start — the launcher</h2>
+<thead>
+<tr>
+<th>User</th>
+<th><code>connect</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Password</td>
+<td><code>raven-candle-sage-44</code></td>
+</tr>
+</tbody></table>
+<p>If you ever land on a page that only says <em>401 Unauthorized</em>, the browser has forgotten the password: reload, or open the site in a private window to be asked again.</p>
+<h2 id="before-you-start-the-launcher">Before you start — the launcher</h2>
 <p>Everything opens on the launcher. Nothing is running yet; this is where you set the game up.</p>
 <table>
-  <tr><th>Game</th><td>A list of the games on the site. Click one to choose it. The chosen one is highlighted, and the round and team boxes below are filled in to match it.</td></tr>
-  <tr><th>Load from a file</th><td>Open a game file from your own computer (a <code>.json</code> file). Nothing is uploaded anywhere — the page reads it in the browser.</td></tr>
-  <tr><th>Load from a URL</th><td>The same, but from a web address.</td></tr>
-  <tr><th>Rounds to play</th><td>Tick or untick <strong>Connections</strong>, <strong>Sequences</strong>, <strong>Wall</strong> and <strong>Vowels</strong>. A game can be one round on its own — the Brooklyn wall, say. Unticking is how you play “just the wall”.</td></tr>
-  <tr><th>Teams</th><td><strong>One team</strong> to solve the puzzles on your own; <strong>Two teams</strong> for head to head, with buzzers.</td></tr>
-  <tr><th>Skill level</th><td>How hard the wall should be — see the next section. “As the game file asks” leaves the game’s own choice alone.</td></tr>
-  <tr><th>Coin toss</th><td>Click it to settle who goes first. The result is shown next to the link, and the winning side’s team card glows.</td></tr>
-  <tr><th>Start</th><td>Begin. <strong>Cancel</strong> closes the launcher and leaves you where you were.</td></tr>
-</table>
-<div class="note"><p><strong>How to play</strong> — the link in the top-right of the launcher — opens this page. You can get
-back to the launcher at any time with the <span class="btnname">Config</span> button.</p></div>
-
-<h2>Skill levels</h2>
-<p>The level changes the <em>wall</em>: how long its clock runs, how many wrong guesses it allows, and
-whether the Reveal button may finish it for you. The level in force is shown on screen, next to the
-timer, while you play.</p>
+<thead>
+<tr>
+<th>Game</th>
+<th>A list of the games on the site. Click one to choose it. The chosen one is highlighted, and the round and team boxes below are filled in to match it.</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Load from a file</td>
+<td>Open a game file from your own computer (a <code>.json</code> file). Nothing is uploaded anywhere — the page reads it in the browser.</td>
+</tr>
+<tr>
+<td>Load from a URL</td>
+<td>The same, but from a web address.</td>
+</tr>
+<tr>
+<td>Rounds to play</td>
+<td>Tick or untick <strong>Connections</strong>, <strong>Sequences</strong>, <strong>Wall</strong> and <strong>Vowels</strong>. A game can be one round on its own — the Brooklyn wall, say. Unticking is how you play “just the wall”.</td>
+</tr>
+<tr>
+<td>Teams</td>
+<td><strong>One team</strong> to solve the puzzles on your own; <strong>Two teams</strong> for head to head, with buzzers.</td>
+</tr>
+<tr>
+<td>Skill level</td>
+<td>How hard the wall should be — see the next section. “As the game file asks” leaves the game’s own choice alone.</td>
+</tr>
+<tr>
+<td>Coin toss</td>
+<td>Click it to settle who goes first. The result is shown next to the link, and the winning side’s team card glows.</td>
+</tr>
+<tr>
+<td>Start</td>
+<td>Begin. <strong>Cancel</strong> closes the launcher and leaves you where you were.</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>How to play</strong> — the link in the top-right of the launcher — opens this page. You can get back to the launcher at any time with the <code>Config</code> button.</p>
+</blockquote>
+<h2 id="skill-levels">Skill levels</h2>
+<p>The level changes the <em>wall</em>: how long its clock runs, how many wrong guesses it allows, and whether the Reveal button may finish it for you. The level in force is shown on screen, next to the timer, while you play.</p>
 <table>
-  <tr><th>Level</th><th>Clock</th><th>Wrong guesses</th><th>They start counting</th><th>Reveal</th></tr>
-  <tr><td class="btnname">Easy</td><td>5:00</td><td>five</td><td>once two groups are found</td><td>finishes the wall</td></tr>
-  <tr><td class="btnname">Standard</td><td>2:30</td><td>three</td><td>once two groups are found</td><td>finishes the wall</td></tr>
-  <tr><td class="btnname">Hard</td><td>1:30</td><td>two</td><td>from the very first guess</td><td>does not finish it</td></tr>
-</table>
-<p>On <strong>Hard</strong> the wall has to be solved: <span class="btnname">Reveal</span> stays greyed out until the last
-group is in. On the other levels it completes the wall and stops the clock — useful when you have had
-enough and want to see the answers.</p>
-
-<h2>The screen while you play</h2>
+<thead>
+<tr>
+<th>Level</th>
+<th>Clock</th>
+<th>Wrong guesses</th>
+<th>They start counting</th>
+<th>Reveal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Easy</code></td>
+<td>5:00</td>
+<td>five</td>
+<td>once two groups are found</td>
+<td>finishes the wall</td>
+</tr>
+<tr>
+<td><code>Standard</code></td>
+<td>2:30</td>
+<td>three</td>
+<td>once two groups are found</td>
+<td>finishes the wall</td>
+</tr>
+<tr>
+<td><code>Hard</code></td>
+<td>1:30</td>
+<td>two</td>
+<td>from the very first guess</td>
+<td>does not finish it</td>
+</tr>
+</tbody></table>
+<p>On <strong>Hard</strong> the wall has to be solved: <code>Reveal</code> stays greyed out until the last group is in. On the other levels it completes the wall and stops the clock — useful when you have had enough and want to see the answers.</p>
+<h2 id="the-screen-while-you-play">The screen while you play</h2>
 <p>Three bands, top to bottom:</p>
 <ol>
-  <li><strong>The team cards.</strong> One per team. The name is editable — click it and type. The big number is the
-      score, and it can be typed over directly, or nudged with the little <kbd>+</kbd> and <kbd>−</kbd>. The card of
-      whichever team is playing glows.</li>
-  <li><strong>The puzzle.</strong> The wall of sixteen tiles, four clues, a vowel category, or the panel that asks you
-      which puzzle you want next.</li>
-  <li><strong>The toolbar.</strong> Every control, described below.</li>
+<li><strong>The team cards.</strong> One per team. The name is editable — click it and type. The big number is the score, and it can be typed over directly, or nudged with the little <kbd>+</kbd> and <kbd>−</kbd>. The card of whichever team is playing glows.</li>
+<li><strong>The puzzle.</strong> The wall of sixteen tiles, four clues, a vowel category, or the panel that asks you which puzzle you want next.</li>
+<li><strong>The toolbar.</strong> Every control, described below.</li>
 </ol>
-
-<h2>The buttons, one by one</h2>
+<h2 id="the-buttons-one-by-one">The buttons, one by one</h2>
 <table>
-  <tr><th>Button</th><th>What it does</th></tr>
-  <tr><td class="btnname">Start</td><td>Starts the clock for the puzzle in front of you. It becomes <strong>Stop</strong> while the clock is running.</td></tr>
-  <tr><td class="btnname">Stop</td><td>Pauses the clock. Press <strong>Start</strong> again to carry on where you left off.</td></tr>
-  <tr><td class="btnname">Reset</td><td>Puts the clock back to this round’s full time and clears any typing in the timer box.</td></tr>
-  <tr><td class="btnname">0:00</td><td>The clock itself, and it is also a box: type a time such as <code>1:30</code> to set the clock to that
-      amount, which is handy for giving a team “the last minute”. It turns red when time is up.</td></tr>
-  <tr><td class="btnname">✓</td><td>Marks the answer you have just heard as <em>right</em>. It adds the points and reveals the answer.</td></tr>
-  <tr><td class="btnname">✗</td><td>Marks it <em>wrong</em>. In a two-team round this hands the puzzle to the other team; in a solo game it reveals the answer.</td></tr>
-  <tr><td class="btnname">Check</td><td>Grades what has been typed in the answer box and does exactly what ✓ or ✗ would have done. See <a href="#typing">Typing the answer</a>.</td></tr>
-  <tr><td class="btnname">Prev</td><td>Back a clue within the puzzle (clues are revealed one at a time).</td></tr>
-  <tr><td class="btnname">Next</td><td>Forward a clue, or on to the next round once the round is done.</td></tr>
-  <tr><td class="btnname">Back</td><td>Abandons this puzzle and returns to the panel where you choose which puzzle to play next. On a wall it also passes the turn.</td></tr>
-  <tr><td class="btnname">Config</td><td>Reopens the launcher: change the game, the rounds, the teams, the skill level — or start a different game altogether.</td></tr>
-  <tr><td class="btnname">Turn</td><td>Swaps which team is playing &mdash; and once the round is finished it moves the game on to the next round instead, since there is nothing left to swap. Only in a two-team game; the glowing card shows whose turn it is.</td></tr>
-  <tr><td class="btnname">Scores</td><td>What each team has won so far, round by round, with running totals. See <a href="#scores">Keeping score</a>.</td></tr>
-  <tr><td class="btnname">Reveal</td><td>Shows the answer. On a wall it fills in every group you have not found yet (except on Hard, where it is not available until the wall is finished).</td></tr>
-  <tr><td class="btnname">◄ ►</td><td>The two buzzer buttons, in a two-team vowel round: the first team to buzz presses their side, and the arrows decide who answers.</td></tr>
-</table>
-
-<h2 id="progress">Finishing a round, and finishing the game</h2>
-<p>Once a round has been played, its tile on the chooser is greyed out <em>and</em> cannot be opened
-again &mdash; so the board always shows exactly what is left.</p>
-<p><strong>Every round starts with the first team.</strong> The last round&rsquo;s go does not carry over
-into the next one, so a round is never started by whoever happened to be holding the controls.</p>
-<p>When every round of a game is done, the next game in the launcher's list starts by itself. The number
-of teams and the skill level carry over; the rounds come from that next game's own file. If the site
-only has the one game, nothing happens and you stay where you are.</p>
-
-<h2 id="gm">With a game master, or automatic</h2>
-<p>A game is played one of two ways, and the launcher says which. <strong>Automatic is the
-default</strong>, and it is what most games use.</p>
+<thead>
+<tr>
+<th>Button</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Start</code></td>
+<td>Starts the clock for the puzzle in front of you. It becomes <strong>Stop</strong> while the clock is running.</td>
+</tr>
+<tr>
+<td><code>Stop</code></td>
+<td>Pauses the clock. Press <strong>Start</strong> again to carry on where you left off.</td>
+</tr>
+<tr>
+<td><code>Reset</code></td>
+<td>Puts the clock back to this round’s full time and clears any typing in the timer box.</td>
+</tr>
+<tr>
+<td><code>0:00</code></td>
+<td>The clock itself, and it is also a box: type a time such as <code>1:30</code> to set the clock to that amount, which is handy for giving a team “the last minute”. It turns red when time is up.</td>
+</tr>
+<tr>
+<td><code>✓</code></td>
+<td>Marks the answer you have just heard as <em>right</em>. It adds the points and reveals the answer.</td>
+</tr>
+<tr>
+<td><code>✗</code></td>
+<td>Marks it <em>wrong</em>. In a two-team round this hands the puzzle to the other team; in a solo game it reveals the answer.</td>
+</tr>
+<tr>
+<td><code>Check</code></td>
+<td>Grades what has been typed in the answer box and does exactly what ✓ or ✗ would have done. See <a href="#typing">Typing the answer</a>.</td>
+</tr>
+<tr>
+<td><code>Prev</code></td>
+<td>Back a clue within the puzzle (clues are revealed one at a time).</td>
+</tr>
+<tr>
+<td><code>Next</code></td>
+<td>Forward a clue, or on to the next round once the round is done.</td>
+</tr>
+<tr>
+<td><code>Back</code></td>
+<td>Abandons this puzzle and returns to the panel where you choose which puzzle to play next. On a wall it also passes the turn.</td>
+</tr>
+<tr>
+<td><code>Config</code></td>
+<td>Reopens the launcher: change the game, the rounds, the teams, the skill level — or start a different game altogether.</td>
+</tr>
+<tr>
+<td><code>Turn</code></td>
+<td>Swaps which team is playing — and once the round is finished it moves the game on to the next round instead, since there is nothing left to swap. Only in a two-team game; the glowing card shows whose turn it is.</td>
+</tr>
+<tr>
+<td><code>Scores</code></td>
+<td>What each team has won so far, round by round, with running totals. See <a href="#scores">Keeping score</a>.</td>
+</tr>
+<tr>
+<td><code>Reveal</code></td>
+<td>Shows the answer. On a wall it fills in every group you have not found yet (except on Hard, where it is not available until the wall is finished).</td>
+</tr>
+<tr>
+<td><code>◄ ►</code></td>
+<td>The two buzzer buttons, in a two-team vowel round: the first team to buzz presses their side, and the arrows decide who answers.</td>
+</tr>
+</tbody></table>
+<h2 id="finishing-a-round-and-finishing-the-game">Finishing a round, and finishing the game</h2>
+<p>Once a round has been played, its tile on the chooser is greyed out <em>and</em> cannot be opened again — so the board always shows exactly what is left.</p>
+<p><strong>Every round starts with the first team.</strong> The last round’s go does not carry over into the next one, so a round is never started by whoever happened to be holding the controls.</p>
+<p>When every round of a game is done, the next game in the launcher&#39;s list starts by itself. The number of teams and the skill level carry over; the rounds come from that next game&#39;s own file. If the site only has the one game, nothing happens and you stay where you are.</p>
+<h2 id="with-a-game-master-or-automatic">With a game master, or automatic</h2>
+<p>A game is played one of two ways, and the launcher says which. <strong>Automatic is the default</strong>, and it is what most games use.</p>
 <table>
-  <tr><th class="btnname">Automatic</th><td>No game master. The <strong>&#10003;</strong> and
-      <strong>&#10007;</strong> buttons are hidden &mdash; nobody marks their own answer &mdash; and the answer box is
-      the only way to answer. The wall still marks itself, as it always did.</td></tr>
-  <tr><th class="btnname">With a game master</th><td>Someone runs the table and judges the
-      answers: they press <strong>&#10003;</strong> or <strong>&#10007;</strong> on what they hear. The answer box is
-      there too, if they would rather have it graded for them. Ask for this in the launcher, or with
-      <code>gm</code> in the game's file.</td></tr>
-</table>
-<p>When there is no game master, the badge beside the timer reads <em>Automatic</em>, so it is clear
-why the tick and cross are missing.</p>
-<p>At a live table the answer box belongs to <strong>whoever holds the controls</strong> as well as
-to the game master, because two teams on two devices cannot hear each other: the player on turn
-types their answer, and the game master marks it if they would rather.</p>
-
-<h2 id="live">Playing on two devices</h2>
+<thead>
+<tr>
+<th><code>Automatic</code></th>
+<th>No game master. The <strong>✓</strong> and <strong>✗</strong> buttons are hidden — nobody marks their own answer — and the answer box is the only way to answer. The wall still marks itself, as it always did.</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>With a game master</code></td>
+<td>Someone runs the table and judges the answers: they press <strong>✓</strong> or <strong>✗</strong> on what they hear. The answer box is there too, if they would rather have it graded for them. Ask for this in the launcher, or with <code>gm</code> in the game&#39;s file.</td>
+</tr>
+</tbody></table>
+<p>When there is no game master, the badge beside the timer reads <em>Automatic</em>, so it is clear why the tick and cross are missing.</p>
+<p>At a live table the answer box belongs to <strong>whoever holds the controls</strong> as well as to the game master, because two teams on two devices cannot hear each other: the player on turn types their answer, and the game master marks it if they would rather.</p>
+<h2 id="playing-on-two-devices">Playing on two devices</h2>
 <p>A game can be played across two devices, in step: one runs the table, the other follows it live.</p>
 <ol>
-  <li>On the first device, open the launcher and find <strong>Live table</strong>. Say who you are
-      &mdash; <strong>Game master</strong>, <strong>Team 1</strong>, <strong>Team 2</strong> or <strong>Watch
-      only</strong> &mdash; then press <strong>Open a table</strong>. It answers with a four-letter code.</li>
-  <li>On the second device, open the site, type that code into the box and press <strong>Join</strong>,
-      saying who you are there.</li>
+<li>On the first device, open the launcher and find <strong>Live table</strong>. Say who you are — <strong>Game master</strong>, <strong>Team 1</strong>, <strong>Team 2</strong> or <strong>Watch only</strong> — then press <strong>Open a table</strong>. It answers with a four-letter code.</li>
+<li>On the second device, open the site, type that code into the box and press <strong>Join</strong>, saying who you are there.</li>
 </ol>
-<p><strong>The device that opens the table is Player 1.</strong> Its seat is its own from the moment
-the table is made, so a second device cannot take it &mdash; and Team 1 is what both launchers offer by
-default.</p>
-<p>If the seat you ask for is already taken you are given a free one and told which: ask to be the game
-master at a table that has one and you arrive as <strong>Team 1</strong>; ask for Team 1 when the player who
-opened the table has it and you arrive as <strong>Team 2</strong>. Nothing is refused, so a device is never
-left playing a game of its own without anyone noticing.</p>
-<p>From then on both devices show the same game, and the second moves as the first plays. A badge
-beside the timer shows the table's code and one of <strong>your go</strong>, <strong>judging</strong>
-or <strong>watching</strong>.</p>
+<p><strong>The device that opens the table is Player 1.</strong> Its seat is its own from the moment the table is made, so a second device cannot take it — and Team 1 is what both launchers offer by default.</p>
+<p>If the seat you ask for is already taken you are given a free one and told which: ask to be the game master at a table that has one and you arrive as <strong>Team 1</strong>; ask for Team 1 when the player who opened the table has it and you arrive as <strong>Team 2</strong>. Nothing is refused, so a device is never left playing a game of its own without anyone noticing.</p>
+<p>From then on both devices show the same game, and the second moves as the first plays. A badge beside the timer shows the table&#39;s code and one of <strong>your go</strong>, <strong>judging</strong> or <strong>watching</strong>.</p>
 <ul>
-  <li><strong>The rounds alternate.</strong> The controls belong to the team whose turn it is, so
-      whoever has just played a question steps back and the other team picks the next one from the
-      board &mdash; win, lose, or a question both teams missed. Play as <strong>Team 1</strong> and
-      <strong>Team 2</strong>, one on each device, to take turns.</li>
-  <li><strong>A right answer hands the board over by itself.</strong> Nobody presses
-      <span class="btnname">Turn</span>: the team that did not answer is on the controls the moment the
-      answer is marked, looking at the chooser with that question greyed out.</li>
-  <li><strong>Every round starts with Team 1.</strong> When a round finishes and the next one begins,
-      the controls go back to the first team.</li>
-  <li><strong>A finished game hands on to the next one at the table.</strong> The host's device asks the
-      table for the next game and the table gives it to everyone at once, with the controls back on
-      Team 1 — so no device is left playing the old game.</li>
-  <li><strong>A finished wall hands over too.</strong> Four groups in, and the next pick belongs to
-      the other team, exactly as answering a connection does.</li>
-  <li><strong>A game master judges rather than plays.</strong> Their badge reads
-      <strong>judging</strong>, and the tick, the cross and the answer box are theirs while the
-      teams' buttons stay greyed. If the game asks for a game master and none has joined, the team
-      on turn marks its own work so the game cannot stall.</li>
-  <li><strong>Everyone else watches.</strong> Their buttons grey out and the answer box goes
-      read-only, so nobody plays another team's turn by accident and no second opinion creeps in.</li>
-  <li>The clock, the scores, the wall and the reveal all travel with it.</li>
+<li><strong>The rounds alternate.</strong> The controls belong to the team whose turn it is, so whoever has just played a question steps back and the other team picks the next one from the board — win, lose, or a question both teams missed. Play as <strong>Team 1</strong> and <strong>Team 2</strong>, one on each device, to take turns.</li>
+<li><strong>A right answer hands the board over by itself.</strong> Nobody presses <code>Turn</code>: the team that did not answer is on the controls the moment the answer is marked, looking at the chooser with that question greyed out.</li>
+<li><strong>Every round starts with Team 1.</strong> When a round finishes and the next one begins, the controls go back to the first team.</li>
+<li><strong>A finished game hands on to the next one at the table.</strong> The host&#39;s device asks the table for the next game and the table gives it to everyone at once, with the controls back on Team 1 — so no device is left playing the old game.</li>
+<li><strong>A finished wall hands over too.</strong> Four groups in, and the next pick belongs to the other team, exactly as answering a connection does.</li>
+<li><strong>A game master judges rather than plays.</strong> Their badge reads <strong>judging</strong>, and the tick, the cross and the answer box are theirs while the teams&#39; buttons stay greyed. If the game asks for a game master and none has joined, the team on turn marks its own work so the game cannot stall.</li>
+<li><strong>Everyone else watches.</strong> Their buttons grey out and the answer box goes read-only, so nobody plays another team&#39;s turn by accident and no second opinion creeps in.</li>
+<li>The clock, the scores, the wall and the reveal all travel with it.</li>
 </ul>
-<p><strong>The table holds the game, not your device.</strong> Every move is played on the server
-first, with the same rules your device uses, and only then sent to everyone. So a move that the
-game does not allow &mdash; answering out of turn, marking before anything has been asked, opening a
-puzzle that is not there &mdash; is refused and never reaches the other screen, and a typed answer is
-graded by the table itself rather than by the device that sent it. A device that joins in the
-middle of a game is caught up with the moves already played, so it arrives in step.</p>
-<p><strong>Leave</strong> in the launcher steps away from the table; closing the tab does the same. The
-table carries on without you.</p>
-
-<h2 id="typing">Typing the answer</h2>
-<p>On <strong>Connections</strong>, <strong>Sequences</strong> and <strong>Vowels</strong> &mdash; the rounds whose answer is
-a phrase &mdash; a box appears under the puzzle. Type the answer into it and press <kbd>Enter</kbd>, or press
-<span class="btnname">Check</span>. There is no box on the wall: that round is solved by clicking tiles.</p>
-<p>At a live table the box is live for the player whose turn it is, and for the game master. If it is
-greyed out, the controls are with the other player.</p>
-<p>Checking does exactly what the host's ✓ or ✗ would have done:</p>
+<p><strong>The table holds the game, not your device.</strong> Every move is played on the server first, with the same rules your device uses, and only then sent to everyone. So a move that the game does not allow — answering out of turn, marking before anything has been asked, opening a puzzle that is not there — is refused and never reaches the other screen, and a typed answer is graded by the table itself rather than by the device that sent it. A device that joins in the middle of a game is caught up with the moves already played, so it arrives in step.</p>
+<p><strong>Leave</strong> in the launcher steps away from the table; closing the tab does the same. The table carries on without you.</p>
+<h2 id="typing-the-answer">Typing the answer</h2>
+<p>On <strong>Connections</strong>, <strong>Sequences</strong> and <strong>Vowels</strong> — the rounds whose answer is a phrase — a box appears under the puzzle. Type the answer into it and press <kbd>Enter</kbd>, or press <code>Check</code>. There is no box on the wall: that round is solved by clicking tiles.</p>
+<p>At a live table the box is live for the player whose turn it is, and for the game master. If it is greyed out, the controls are with the other player.</p>
+<p>Checking does exactly what the host&#39;s ✓ or ✗ would have done:</p>
 <ul>
-  <li><strong>Acceptable</strong> &mdash; the team scores what the clue in front of them was worth, and the answer appears.</li>
-  <li><strong>Not acceptable</strong> &mdash; the puzzle passes across to the other team in a head-to-head game, or is
-      revealed in a one-team game.</li>
+<li><strong>Acceptable</strong> — the team scores what the clue in front of them was worth, and the answer appears.</li>
+<li><strong>Not acceptable</strong> — the puzzle passes across to the other team in a head-to-head game, or is revealed in a one-team game.</li>
 </ul>
-<p>Either way the verdict says <strong>what was offered</strong> &mdash; <em>You said &ldquo;hogworts
-houses&rdquo;</em> &mdash; as well as whether it counted, and at a live table every device is told it, so
-the other team sees what was answered as plainly as the player does. When an answer is right but not in
-the game&rsquo;s own words, the verdict gives that wording too.</p>
-<p>The clock stops the moment you check, so there is no need to pause first. If you want to stop and think
-without answering, <span class="btnname">Stop</span> is the pause &mdash; it becomes <span class="btnname">Start</span>
-again and carries on from where it was.</p>
-<h3>What counts as acceptable</h3>
-<p>The box is deliberately forgiving, because answers are given in ordinary English and not read
-off a card:</p>
+<p>Either way the verdict says <strong>what was offered</strong> — <em>You said “hogworts houses”</em> — as well as whether it counted, and at a live table every device is told it, so the other team sees what was answered as plainly as the player does. When an answer is right but not in the game’s own words, the verdict gives that wording too.</p>
+<p>The clock stops the moment you check, so there is no need to pause first. If you want to stop and think without answering, <code>Stop</code> is the pause — it becomes <code>Start</code> again and carries on from where it was.</p>
+<h3 id="what-counts-as-acceptable">What counts as acceptable</h3>
+<p>The box is deliberately forgiving, because answers are given in ordinary English and not read off a card:</p>
 <ul>
-  <li>Capitals, accents, punctuation and spacing do not matter, so <code>hogwarts houses</code> is
-      accepted for <em>Hogwarts houses</em>.</li>
-  <li>Neither do the little words &mdash; <em>the</em>, <em>a</em>, <em>of</em>, <em>in</em>, <em>and</em> and
-      their like &mdash; so <code>houses of hogwarts</code> is accepted as well.</li>
-  <li><strong>Word order does not matter</strong>, and a plural or a single typo inside a word is
-      forgiven: <code>hogworts house</code> counts for <em>Hogwarts houses</em>.</li>
-  <li>A real part of the answer counts on its own &mdash; <code>kings of france</code> for <em>The
-      French kings called Louis</em> &mdash; and a word or two of your own on top does no harm:
-      <code>it's the hogwarts houses obviously</code> is accepted too.</li>
+<li>Capitals, accents, punctuation and spacing do not matter, so <code>hogwarts houses</code> is accepted for <em>Hogwarts houses</em>.</li>
+<li>Neither do the little words — <em>the</em>, <em>a</em>, <em>of</em>, <em>in</em>, <em>and</em> and their like — so <code>houses of hogwarts</code> is accepted as well.</li>
+<li><strong>Word order does not matter</strong>, and a plural or a single typo inside a word is forgiven: <code>hogworts house</code> counts for <em>Hogwarts houses</em>.</li>
+<li>A real part of the answer counts on its own — <code>kings of france</code> for <em>The French kings called Louis</em> — and a word or two of your own on top does no harm: <code>it&#39;s the hogwarts houses obviously</code> is accepted too.</li>
 </ul>
-<p>What it will not do is take a word that means something else: <code>inward</code> is not accepted
-for <em>outward</em>, however close the two look. Where a connection genuinely has another wording,
-the game file can list it in <code>accepts</code> and the box will take that as well.</p>
-<div class="note"><p><strong>The host always has the last word.</strong> <span class="btnname">✓</span> and
-<span class="btnname">✗</span> still work exactly as before, so anything the box gets wrong can be
-overruled on the spot. The verdict stays on screen until the next clue or puzzle.</p></div>
-
-<h2>The wall</h2>
+<p>What it will not do is take a word that means something else: <code>inward</code> is not accepted for <em>outward</em>, however close the two look. Where a connection genuinely has another wording, the game file can list it in <code>accepts</code> and the box will take that as well.</p>
+<blockquote>
+<p><strong>The host always has the last word.</strong> <code>✓</code> and <code>✗</code> still work exactly as before, so anything the box gets wrong can be overruled on the spot. The verdict stays on screen until the next clue or puzzle.</p>
+</blockquote>
+<h2 id="the-wall">The wall</h2>
 <p>Sixteen tiles, four hidden groups of four. This is the round that needs no host: everything happens on the tiles.</p>
-<h3>Playing it</h3>
-<p><strong>One player, all the way through.</strong> The wall is not passed back and forth like the other rounds:
-whoever starts it plays it to the end, and at a live table the controls stay with them while the other team
-watches. The groups go in, then the same player names the connections behind them, and leaving the wall is
-what hands it on. If the clock runs out first the screen says so, <span class="btnname">Reveal</span> shows the
-groups you did not get, and you still name what you can before handing it over.</p>
+<h3 id="playing-it">Playing it</h3>
+<p><strong>One player, all the way through.</strong> The wall is not passed back and forth like the other rounds: whoever starts it plays it to the end, and at a live table the controls stay with them while the other team watches. The groups go in, then the same player names the connections behind them, and leaving the wall is what hands it on. If the clock runs out first the screen says so, <code>Reveal</code> shows the groups you did not get, and you still name what you can before handing it over.</p>
 <ol>
-  <li><strong>Click four tiles</strong> that you think belong together. They go dark as you pick them.</li>
-  <li><strong>If the four are a group</strong>, the row locks, turns its own colour, and the group’s name appears at the
-      bottom of the screen. The tiles you have left <strong>reflow upwards</strong> to fill the space, keeping their order.
-      You score for each group found.</li>
-  <li><strong>If they are not</strong>, the four tiles clear again after a moment so you can try something else. A
-      wrong guess does not hand the wall over: <strong>the wall belongs to one player until it is solved or the
-      clock runs out</strong>.</li>
-  <li><strong>Keep going</strong> until all four groups are in. Finding the third group also hands you the fourth: there
-      is only one set of four left.</li>
+<li><strong>Click four tiles</strong> that you think belong together. They go dark as you pick them.</li>
+<li><strong>If the four are a group</strong>, the row locks, turns its own colour, and the group’s name appears at the bottom of the screen. The tiles you have left <strong>reflow upwards</strong> to fill the space, keeping their order. You score for each group found.</li>
+<li><strong>If they are not</strong>, the four tiles clear again after a moment so you can try something else. A wrong guess does not hand the wall over: <strong>the wall belongs to one player until it is solved or the clock runs out</strong>.</li>
+<li><strong>Keep going</strong> until all four groups are in. Finding the third group also hands you the fourth: there is only one set of four left.</li>
 </ol>
-<h3>The lives</h3>
-<p>Once the lives row appears under the wall, each wrong guess costs one. They are drawn as π symbols; a wrong
-guess turns one into a red ✗. When the last one goes, the wall is over and the clock stops. How many you get,
-and when they start counting, is the skill level.</p>
+<h3 id="the-lives">The lives</h3>
+<p>Once the lives row appears under the wall, each wrong guess costs one. They are drawn as π symbols; a wrong guess turns one into a red ✗. When the last one goes, the wall is over and the clock stops. How many you get, and when they start counting, is the skill level.</p>
 <p>The bar beside the lives is the clock draining. When it empties, the tiles stop responding.</p>
-<h3>The four colours</h3>
+<h3 id="the-four-colours">The four colours</h3>
 <p>Each solved group keeps its own colour, so you can see at a glance which rows are settled:</p>
-<p>
-  <span class="swatch" style="background:#28a745"></span>first &nbsp;
-  <span class="swatch" style="background:#dc3545"></span>second &nbsp;
-  <span class="swatch" style="background:#ffc107"></span>third &nbsp;
-  <span class="swatch" style="background:#17a2b8"></span>fourth
-</p>
-<div class="note"><p><strong>No host needed.</strong> Because the wall scores itself, it is the round to play when you just
-want to sit down and solve something. One team, one wall, no talking over the top of anyone.</p></div>
-
-<h2 id="connections">Naming the wall's connections</h2>
-<p>Every group the wall resolves &mdash; whether you found it yourself or it was filled in for you &mdash; is
-worth a bonus if you can say what the connection is. <strong>The box only appears once the wall is
-over</strong>: when the last group is in, or when the clock has run out, whichever comes first. Then it asks
-for them one at a time &mdash; type the connection and press <kbd>Enter</kbd> or
-<span class="btnname">Check</span>.</p>
-<p><strong>They are the wall-player&rsquo;s to name.</strong> The wall is not passed between teams: whoever
-played it stays on it through the groups <em>and</em> the connections behind them, and the turn only moves when
-they leave the wall with <span class="btnname">Back</span> or <span class="btnname">Turn</span>. At a live table the
-other team watches, and the bonus goes to the team that found the group.</p>
-<p>The bonus is <strong>2 points</strong> a category. A game can change that with <code>wallCategoryBonus</code>
-in its file, and setting it to 0 turns the bonus off altogether.</p>
-<p>Nothing is lost by guessing: a wrong connection costs nothing, and <span class="btnname">Skip</span> moves
-the wall on to the next group if you would rather not be asked.</p>
-
-<h2 id="scores">Keeping score</h2>
-<p>The number on each team card is that team's running total. <span class="btnname">Scores</span> in the
-toolbar opens the full tally: every award in the order it happened, with the round it came from and what it
-was for. That is the record of how the game went, and where any lead came from.</p>
-<p><strong>The points carry across games.</strong> When a game ends and the next one starts, what each
-team won travels with it, so the figure you are reading is the whole sitting and not just the game in
-front of you. <span class="btnname">Scores</span> shows both: this game's tally, and <em>all games</em>
-beside it. A game opened fresh from the launcher starts the count again.</p>
-<p>The totals on the team cards can still be typed over by hand if the host needs to correct one; the
-scoreboard records what the game itself awarded.</p>
-
-<h2>Connections and Sequences</h2>
-<p>Four clues and the one thing that links them. The clues are turned over one at a time with
-<span class="btnname">Next</span>, and the value falls as they come: <strong>5 → 3 → 2 → 1</strong>. The number printed
-above a clue is what answering <em>now</em> is worth.</p>
+<p><span class="swatch" style="background:#28a745"></span>first &nbsp;<span class="swatch" style="background:#dc3545"></span>second &nbsp;<span class="swatch" style="background:#ffc107"></span>third &nbsp;<span class="swatch" style="background:#17a2b8"></span>fourth</p>
+<blockquote>
+<p><strong>No host needed.</strong> Because the wall scores itself, it is the round to play when you just want to sit down and solve something. One team, one wall, no talking over the top of anyone.</p>
+</blockquote>
+<h2 id="naming-the-wall-39-s-connections">Naming the wall&#39;s connections</h2>
+<p>Every group the wall resolves — whether you found it yourself or it was filled in for you — is worth a bonus if you can say what the connection is. <strong>The box only appears once the wall is over</strong>: when the last group is in, or when the clock has run out, whichever comes first. Then it asks for them one at a time — type the connection and press <kbd>Enter</kbd> or <code>Check</code>.</p>
+<p><strong>They are the wall-player’s to name.</strong> The wall is not passed between teams: whoever played it stays on it through the groups <em>and</em> the connections behind them, and the turn only moves when they leave the wall with <code>Back</code> or <code>Turn</code>. At a live table the other team watches, and the bonus goes to the team that found the group.</p>
+<p>The bonus is <strong>2 points</strong> a category. A game can change that with <code>wallCategoryBonus</code> in its file, and setting it to 0 turns the bonus off altogether.</p>
+<p>Nothing is lost by guessing: a wrong connection costs nothing, and <code>Skip</code> moves the wall on to the next group if you would rather not be asked.</p>
+<h2 id="keeping-score">Keeping score</h2>
+<p>The number on each team card is that team&#39;s running total. <code>Scores</code> in the toolbar opens the full tally: every award in the order it happened, with the round it came from and what it was for. That is the record of how the game went, and where any lead came from.</p>
+<p><strong>The points carry across games.</strong> When a game ends and the next one starts, what each team won travels with it, so the figure you are reading is the whole sitting and not just the game in front of you. <code>Scores</code> shows both: this game&#39;s tally, and <em>all games</em> beside it. A game opened fresh from the launcher starts the count again.</p>
+<p>The totals on the team cards can still be typed over by hand if the host needs to correct one; the scoreboard records what the game itself awarded.</p>
+<h2 id="connections-and-sequences">Connections and Sequences</h2>
+<p>Four clues and the one thing that links them. The clues are turned over one at a time with <code>Next</code>, and the value falls as they come: <strong>5 → 3 → 2 → 1</strong>. The number printed above a clue is what answering <em>now</em> is worth.</p>
 <p><strong>Nothing is ever typed.</strong> The team says their answer out loud and the host marks it:</p>
 <table>
-  <tr><th class="btnname">✓</th><td>Right. The team scores what the clue they answered at was worth, the answer
-      appears underneath, and the clock stops.</td></tr>
-  <tr><th class="btnname">✗</th><td>Wrong. In a two-team game the <em>same</em> puzzle passes across to the other team — the
-      clues stay as they are and they get one go; a second ✗ reveals the answer. In a one-team game there is nobody
-      to pass to, so it simply reveals the answer and stops the clock.</td></tr>
-</table>
-<p><strong>Sequences</strong> work the same way, except only three of the four items are ever turned over: the fourth
-slot stays a <strong>?</strong>, and the answer is whatever belongs in it.</p>
-<div class="note"><p><strong>A right answer ends the question and the game goes straight back to that
-round&rsquo;s chooser</strong> &mdash; a grid of hieroglyph tiles, one per puzzle, the ones already answered
-greyed out &mdash; with the go on the other team, who pick the next one. There is nothing to press. The
-connection you have just got is printed beside the board, which is what the reveal would have shown you.</p>
-<p>A question the teams <em>miss</em> stays on screen with the answer revealed, because that is the part
-worth reading; <span class="btnname">Turn</span> (or <span class="btnname">Back</span>) takes you to the chooser from
-there. Once the answer is up the clock has stopped and <span class="btnname">Next</span> goes dead.</p></div>
-
-<h2>Vowels</h2>
-<p>A category is announced, then a run of consonants with the vowels taken out; the team has to say the words.
-A wrong answer hands the rest to the other team.</p>
-<p><strong>The round is timed to two and a half minutes</strong> &mdash; one clock for all six categories,
-not a fresh one each. It starts when the first clue goes up and runs on through the round, so the time you
-spend on one category is time you do not have for the next.</p>
-<p><strong>There is nothing to press between clues.</strong> A question that has been marked is over, and the
-next clue goes up by itself &mdash; so the clock is never spent on a button. A question nobody gets ends the
-same way, and what the answer was is printed on the line with it. The only press in the round is
-<span class="btnname">Next</span>, to take a category from its announcement to its first clue.</p>
-<p><strong>When the clock reaches zero the round is over.</strong> The clue that was up is shown with its
-answer, and there is nothing more to buzz or to type: the board becomes the scores &mdash; each team's
-points, counting every game played since you opened the table. <span class="btnname">Next game</span>
-takes you on.</p>
-<p><strong>At a live table each device gets one buzzer, named for the team sitting at it &mdash;
-<span class="btnname">Buzz &mdash; Team 1</span> on one screen, <span class="btnname">Buzz &mdash; Team 2</span>
-on the other &mdash; and it appears with the clue.</strong> Both teams are live for it at the same
-moment and it is a race, not a privilege of the turn: press it the instant you know, and the table decides
-which team pressed first. The team that wins the buzz takes the question &mdash; the controls move to their
-device, so that is where the answer box is &mdash; and the other team cannot answer for them.</p>
-<p>Playing on one device, with no table, the two arrows <span class="btnname">◄</span> and
-<span class="btnname">►</span> are the two teams&rsquo; buzzers: the left one for Team 1, the right one for Team 2.</p>
-
-<h2>One team or two</h2>
+<thead>
+<tr>
+<th><code>✓</code></th>
+<th>Right. The team scores what the clue they answered at was worth, the answer appears underneath, and the clock stops.</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>✗</code></td>
+<td>Wrong. In a two-team game the <em>same</em> puzzle passes across to the other team — the clues stay as they are and they get one go; a second ✗ reveals the answer. In a one-team game there is nobody to pass to, so it simply reveals the answer and stops the clock.</td>
+</tr>
+</tbody></table>
+<p><strong>Sequences</strong> work the same way, except only three of the four items are ever turned over: the fourth slot stays a <strong>?</strong>, and the answer is whatever belongs in it.</p>
+<blockquote>
+<p><strong>A right answer ends the question and the game goes straight back to that round’s chooser</strong> — a grid of hieroglyph tiles, one per puzzle, the ones already answered greyed out — with the go on the other team, who pick the next one. There is nothing to press. The connection you have just got is printed beside the board, which is what the reveal would have shown you.</p>
+<p>A question the teams <em>miss</em> stays on screen with the answer revealed, because that is the part worth reading; <code>Turn</code> (or <code>Back</code>) takes you to the chooser from there. Once the answer is up the clock has stopped and <code>Next</code> goes dead.</p>
+</blockquote>
+<h2 id="vowels">Vowels</h2>
+<p>A category is announced, then a run of consonants with the vowels taken out; the team has to say the words. A wrong answer hands the rest to the other team.</p>
+<p><strong>The round is timed to two and a half minutes</strong> — one clock for all six categories, not a fresh one each. It starts when the first clue goes up and runs on through the round, so the time you spend on one category is time you do not have for the next.</p>
+<p><strong>There is nothing to press between clues.</strong> A question that has been marked is over, and the next clue goes up by itself — so the clock is never spent on a button. A question nobody gets ends the same way, and what the answer was is printed on the line with it. The only press in the round is <code>Next</code>, to take a category from its announcement to its first clue.</p>
+<p><strong>When the clock reaches zero the round is over.</strong> The clue that was up is shown with its answer, and there is nothing more to buzz or to type: the board becomes the scores — each team&#39;s points, counting every game played since you opened the table. <code>Next game</code> takes you on.</p>
+<p><strong>At a live table each device gets one buzzer, named for the team sitting at it — <code>Buzz — Team 1</code> on one screen, <code>Buzz — Team 2</code> on the other — and it appears with the clue.</strong> Both teams are live for it at the same moment and it is a race, not a privilege of the turn: press it the instant you know, and the table decides which team pressed first. The team that wins the buzz takes the question — the controls move to their device, so that is where the answer box is — and the other team cannot answer for them.</p>
+<p>Playing on one device, with no table, the two arrows <code>◄</code> and <code>►</code> are the two teams’ buzzers: the left one for Team 1, the right one for Team 2.</p>
+<h2 id="one-team-or-two">One team or two</h2>
 <table>
-  <tr><th>One team</th><td>No buzzers, no turn, no passing: you are solving the puzzles. Wrong answers simply reveal the answer and move on. The score is still kept, so you can try the same wall again and compare.</td></tr>
-  <tr><th>Two teams</th><td>Head to head. The glowing card is the team in play, a right answer hands the chooser to the other team, every round starts with Team 1, and a wrong answer passes the puzzle across. <span class="btnname">Turn</span> swaps the teams by hand. Game controllers can be plugged in and used as buzzers — plug them in before you start and the launcher will show them.</td></tr>
-</table>
-
-<h2>Links that set the game up for you</h2>
-<p>You can send someone straight into a game, and into a single round of it, by putting things after the
-site address:</p>
+<thead>
+<tr>
+<th>One team</th>
+<th>No buzzers, no turn, no passing: you are solving the puzzles. Wrong answers simply reveal the answer and move on. The score is still kept, so you can try the same wall again and compare.</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Two teams</td>
+<td>Head to head. The glowing card is the team in play, a right answer hands the chooser to the other team, every round starts with Team 1, and a wrong answer passes the puzzle across. <code>Turn</code> swaps the teams by hand. Game controllers can be plugged in and used as buzzers — plug them in before you start and the launcher will show them.</td>
+</tr>
+</tbody></table>
+<h2 id="links-that-set-the-game-up-for-you">Links that set the game up for you</h2>
+<p>You can send someone straight into a game, and into a single round of it, by putting things after the site address:</p>
 <table>
-  <tr><td><code>?game=games/published/b99-wall.json</code></td><td>Open that game.</td></tr>
-  <tr><td><code>&amp;stages=wall</code></td><td>Play only that round. Comma-separate for more than one, e.g. <code>stages=wall,vowels</code>.</td></tr>
-  <tr><td><code>&amp;teams=1</code> or <code>&amp;solo=1</code></td><td>One team. <code>&amp;teams=2</code> for head to head.</td></tr>
-  <tr><td><code>&amp;skill=hard</code></td><td>Open it at that skill level. <code>easy</code>, <code>standard</code> or <code>hard</code>.</td></tr>
-</table>
+<thead>
+<tr>
+<th><code>?game=games/published/b99-wall.json</code></th>
+<th>Open that game.</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&amp;stages=wall</code></td>
+<td>Play only that round. Comma-separate for more than one, e.g. <code>stages=wall,vowels</code>.</td>
+</tr>
+<tr>
+<td><code>&amp;teams=1</code> or <code>&amp;solo=1</code></td>
+<td>One team. <code>&amp;teams=2</code> for head to head.</td>
+</tr>
+<tr>
+<td><code>&amp;skill=hard</code></td>
+<td>Open it at that skill level. <code>easy</code>, <code>standard</code> or <code>hard</code>.</td>
+</tr>
+</tbody></table>
 <p>For example:
 <br><code>https://connect.raguenaud.org/?game=games/published/b99-wall.json&amp;stages=wall&amp;teams=1&amp;skill=hard</code></p>
-
-<h2>Adding a game of your own</h2>
+<h2 id="adding-a-game-of-your-own">Adding a game of your own</h2>
 <p>Games are plain JSON files, and a wall is four groups of four tiles:</p>
 <table>
-  <tr><td><code>meta</code></td><td>Which rounds the game contains (<code>stages</code>), how many teams (<code>teams</code>), and the
-      difficulty (<code>skill</code>: <code>easy</code>, <code>standard</code> or <code>hard</code>).</td></tr>
-  <tr><td><code>connections</code>, <code>sequences</code></td><td>Puzzles of four clues plus the answer, e.g.
-      <code>{ "solution": "Terms for zero", "data": ["LOVE", "ZIP", "NIL", "GOOSE-EGG"] }</code>.</td></tr>
-  <tr><td><code>walls</code></td><td>One entry per wall, with exactly four <code>groups</code>, each with exactly four tiles. An
-      optional <code>perm</code> fixes the order the tiles appear in.</td></tr>
-  <tr><td><code>vowels</code></td><td>A <code>desc</code> (the category) and four <code>data</code> items.</td></tr>
-</table>
+<thead>
+<tr>
+<th><code>meta</code></th>
+<th>Which rounds the game contains (<code>stages</code>), how many teams (<code>teams</code>), and the difficulty (<code>skill</code>: <code>easy</code>, <code>standard</code> or <code>hard</code>).</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>connections</code>, <code>sequences</code></td>
+<td>Puzzles of four clues plus the answer, e.g. <code>{ &quot;solution&quot;: &quot;Terms for zero&quot;, &quot;data&quot;: [&quot;LOVE&quot;, &quot;ZIP&quot;, &quot;NIL&quot;, &quot;GOOSE-EGG&quot;] }</code>.</td>
+</tr>
+<tr>
+<td><code>walls</code></td>
+<td>One entry per wall, with exactly four <code>groups</code>, each with exactly four tiles. An optional <code>perm</code> fixes the order the tiles appear in.</td>
+</tr>
+<tr>
+<td><code>vowels</code></td>
+<td>A <code>desc</code> (the category) and four <code>data</code> items.</td>
+</tr>
+</tbody></table>
 <p>To put one on the site, an agent (or you) runs:</p>
-<p><code>tools/publish-game.sh mywall.json --name "Christmas wall" --desc "One wall, solo" --skill standard</code></p>
-<p>It builds the file, checks every wall really is four groups of four, uploads it and adds it to the launcher.
-No rebuild of the site is needed, and redeploying the site never removes a published game.
-<code>--list</code> shows what is up; <code>--remove mywall</code> takes one down.</p>
-
-<footer>
-  Pi Connect — a fork of <em>pi-connect</em>, run for the house. Anything wrong here is worth fixing in
-  <code>src/static/manual.html</code>.
-</footer>
+<p><code>tools/publish-game.sh mywall.json --name &quot;Christmas wall&quot; --desc &quot;One wall, solo&quot; --skill standard</code></p>
+<p>It builds the file, checks every wall really is four groups of four, uploads it and adds it to the launcher. No rebuild of the site is needed, and redeploying the site never removes a published game. <code>--list</code> shows what is up; <code>--remove mywall</code> takes one down.</p>
+<p>Pi Connect — a fork of <em>pi-connect</em>, run for the house. Anything wrong here is worth fixing in <code>src/static/manual.html</code>.</p>
+<footer>This page is rendered from <code>docs/manual.md</code> in the repository.</footer>
 </div>
 </body>
 </html>
