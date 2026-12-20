@@ -4801,7 +4801,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           fontSize: '13px'
         },
         title: 'Built ' + "2026-12-20 17:32"
-      }, "a9d55fb")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+      }, "4dd0a9f")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -5294,13 +5294,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "a9d55fb" + ', built ' + "2026-12-20 17:32"
+        title: 'Build ' + "4dd0a9f" + ', built ' + "2026-12-20 17:32"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "a9d55fb")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "4dd0a9f")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
