@@ -76,7 +76,11 @@ Once a round has been played, its tile on the chooser is greyed out *and* cannot
 
 **Every round starts with the first team.** The last round’s go does not carry over into the next one, so a round is never started by whoever happened to be holding the controls.
 
-When every round of a game is done, the next game in the launcher's list starts by itself. The number of teams and the skill level carry over; the rounds come from that next game's own file. If the site only has the one game, nothing happens and you stay where you are.
+When every round of a game is done, the scores are the board and the game is over.
+
+**A game that ends on the vowels board stops there.** The missing vowels is the last round, so its clock running out is the end of the game: the totals go up, and nothing else starts — not another game, not a button offering one.
+
+A game that ends at its chooser — the wall, the connections — hands on to the next game in the launcher's list by itself, so the last answer stays up long enough to be read. The number of teams and the skill level carry over, and the rounds come from that next game's own file. `Config` opens the launcher either way, and is how another game is chosen.
 
 ## With a game master, or automatic
 
@@ -185,7 +189,7 @@ Nothing is lost by guessing: a wrong connection costs nothing, and `Skip` moves 
 
 The number on each team card is that team's running total. `Scores` in the toolbar opens the full tally: every award in the order it happened, with the round it came from and what it was for. That is the record of how the game went, and where any lead came from.
 
-**The points carry across games.** When a game ends and the next one starts, what each team won travels with it, so the figure you are reading is the whole sitting and not just the game in front of you. `Scores` shows both: this game's tally, and *all games* beside it. A game opened fresh from the launcher starts the count again.
+**The points carry across games.** When a game ends, what each team won is added to the sitting's total and travels into the next game, so the figure you are reading is the whole sitting and not just the game in front of you. `Scores` shows both: this game's tally, and *all games* beside it. The launcher says what the sitting stands at, and **Start a new sitting** clears it and begins the count again.
 
 The totals on the team cards can still be typed over by hand if the host needs to correct one; the scoreboard records what the game itself awarded.
 
@@ -213,7 +217,7 @@ A category is announced, then a run of consonants with the vowels taken out; the
 
 **There is nothing to press between clues.** A question that has been marked is over, and the next clue goes up by itself — so the clock is never spent on a button. A question nobody gets ends the same way, and what the answer was is printed on the line with it. The only press in the round is `Next`, to take a category from its announcement to its first clue.
 
-**When the clock reaches zero the round is over.** The clue that was up is shown with its answer, and there is nothing more to buzz or to type: the board becomes the scores — each team's points, counting every game played since you opened the table. `Next game` takes you on.
+**When the clock reaches zero the round is over.** The clue that was up is shown with its answer, and there is nothing more to buzz or to type: the board becomes the scores — each team's points, and the total over every game played in this sitting. **That is the end of the game.** The missing vowels is the last round, so nothing follows it: no other game starts, and there is nothing to press. `Config` opens the launcher when you want another game.
 
 **At a live table each device gets one buzzer, named for the team sitting at it — `Buzz — Team 1` on one screen, `Buzz — Team 2` on the other — and it appears with the clue.** Both teams are live for it at the same moment and it is a race, not a privilege of the turn: press it the instant you know, and the table decides which team pressed first. The team that wins the buzz takes the question — the controls move to their device, so that is where the answer box is — and the other team cannot answer for them.
 
