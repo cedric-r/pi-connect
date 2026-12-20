@@ -929,7 +929,7 @@ var TeamName = function TeamName(props) {
   }
   var style = {
     border: '0',
-    fontSize: '32px',
+    fontSize: 'clamp(15px, 4.4vw, 32px)',
     textAlign: 'center'
   };
   if (props.glow) {
@@ -964,7 +964,7 @@ var TeamScore = function TeamScore(props) {
     onChange: handleChange,
     style: {
       border: '0',
-      fontSize: '32px',
+      fontSize: 'clamp(16px, 4.4vw, 32px)',
       textAlign: 'center'
     }
   }));
@@ -1250,16 +1250,20 @@ var _ConnectionsTile = function ConnectionsTile(props) {
   var text = textOverride != null ? textOverride : props.data.text;
   var textElem = textOverride != null ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h1", {
     style: {
-      fontSize: '100px'
+      fontSize: 'clamp(40px, 12vw, 100px)'
     }
-  }, text) : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h2", null, text);
+  }, text) : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h2", {
+    style: {
+      fontSize: 'clamp(14px, 4.6vw, 32px)'
+    }
+  }, text);
   var style = {
     height: '200px',
     overflowWrap: 'anywhere'
   };
   if (hasImage) SetTileImageStyle(style, props.data.image, isOverlay);
   var pictureDiv = /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-    className: "w-100 d-flex justify-content-center align-items-center",
+    className: "w-100 d-flex justify-content-center align-items-center conn-pic",
     style: style,
     dangerouslySetInnerHTML: props.mode == _ConnectionsTile.MODE_HTML ? {
       __html: props.data.html
@@ -1417,7 +1421,7 @@ var _ChoosePanel = function ChoosePanel(props) {
         }
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h1", {
         style: {
-          fontSize: '100px',
+          fontSize: 'clamp(34px, 11vw, 100px)',
           fontFamily: 'Gardiner'
         }
       }, _ChoosePanel.HIEROGLYPHS[hieroglyphIndex]))));
@@ -1432,7 +1436,7 @@ var _ChoosePanel = function ChoosePanel(props) {
   }
   return [/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
     key: "buttons",
-    className: "container align-self-center ".concat(props.numChoices == 2 ? 'w-25' : 'w-50', " flex-fill d-flex flex-column justify-content-center align-items-center")
+    className: "container align-self-center choose-wrap".concat(props.numChoices == 2 ? ' two' : '', " flex-fill d-flex flex-column justify-content-center align-items-center")
   }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
     className: "container"
   }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h1", null, props.header)), rows)];
@@ -1493,7 +1497,7 @@ var _WallPanel = function WallPanel(props) {
       if ('image' in clue) SetTileImageStyle(btnStyle, clue.image);
       cols.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         key: j,
-        className: "col d-flex justify-content-center align-items-center px-0"
+        className: "col d-flex justify-content-center align-items-center px-0 wall-col"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
         className: "btn btn-lg w-100 h-100 ".concat(btnColor).concat(disabled ? ' disabled' : ''),
@@ -1503,12 +1507,16 @@ var _WallPanel = function WallPanel(props) {
           __html: clue.html
         } : null
       }, 'text' in clue ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h2", {
-        className: "mb-0"
+        className: "mb-0 wall-clue",
+        style: {
+          fontSize: 'clamp(10px, 3.6vw, 32px)',
+          lineHeight: '1.12'
+        }
       }, clue.text) : null)));
     }
     rows.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
       key: _i,
-      className: "row flex-fill w-100 align-self-center"
+      className: "row flex-fill w-100 align-self-center wall-row"
     }, cols));
   }
   var numLives = props.lives == undefined ? 3 : props.lives;
@@ -4677,10 +4685,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       })] : null;
       return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-        className: "container text-center d-flex flex-column",
+        className: "container text-center d-flex flex-column game-container",
         style: {
           maxWidth: '1000px',
-          padding: '20px 35px 10px 35px',
           height: '100%'
         }
       }, modal, scoresModal, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
@@ -4690,7 +4697,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "col text-center text-muted"
       }, this.state.notice.text)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("footer", {
-        className: ""
+        className: "game-footer"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-toolbar w-100"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
@@ -4710,8 +4717,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         ref: this.timerInput,
         style: {
           border: '0',
-          width: '100px',
-          fontSize: '32px',
+          width: 'clamp(64px, 17vw, 100px)',
+          fontSize: 'clamp(20px, 5.2vw, 32px)',
           textAlign: 'center'
         }
       })), correctWrongButtons, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {

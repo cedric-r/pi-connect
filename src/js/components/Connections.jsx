@@ -19,9 +19,11 @@ const ConnectionsTile = (props) => {
 	const text = (textOverride != null) ? textOverride : props.data.text;
 	const textElem = (textOverride != null) ?
 		<h1 style={{
-			fontSize: '100px'
+			fontSize: 'clamp(40px, 12vw, 100px)'
 		}}>{text}</h1> :
-		<h2>{text}</h2>;
+		<h2 style={{
+			fontSize: 'clamp(14px, 4.6vw, 32px)'
+		}}>{text}</h2>;
 	const style = {
 		height: '200px',
 		overflowWrap: 'anywhere',
@@ -29,7 +31,7 @@ const ConnectionsTile = (props) => {
 	if (hasImage)
 		SetTileImageStyle(style, props.data.image, isOverlay);
 	const pictureDiv = (
-		<div className="w-100 d-flex justify-content-center align-items-center" style={style} dangerouslySetInnerHTML={
+		<div className="w-100 d-flex justify-content-center align-items-center conn-pic" style={style} dangerouslySetInnerHTML={
 			(props.mode == ConnectionsTile.MODE_HTML) ? {__html: props.data.html} : null
 		}>
 			{hasText ? textElem : null}

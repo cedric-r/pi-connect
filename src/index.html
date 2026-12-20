@@ -20,6 +20,49 @@
 		}
 		html, body, .main-container {
 			height: 100%;
+			overflow-x: hidden;
+		}
+		.game-container {
+			padding: 20px 35px 10px 35px;
+		}
+		/* The wall is four by four: never let a long clue wrap a column. */
+		.wall-row {
+			flex-wrap: nowrap;
+		}
+		.wall-col {
+			min-width: 0;
+		}
+		.choose-wrap {
+			width: 50%;
+		}
+		.choose-wrap.two {
+			width: 25%;
+		}
+		@media (max-width: 767.98px) {
+			.game-container {
+				padding: 6px 8px 4px 8px;
+			}
+			.wall-col {
+				padding-left: 2px;
+				padding-right: 2px;
+			}
+			.choose-wrap, .choose-wrap.two {
+				width: 100%;
+			}
+			.wall-col .btn {
+				padding: .2rem .1rem;
+				white-space: normal;
+			}
+			.wall-clue {
+				overflow-wrap: anywhere;
+			}
+			.conn-pic {
+				height: 84px !important;
+			}
+			.game-footer .btn {
+				padding: .25rem .45rem;
+				font-size: .82rem;
+			}
 		}
 		@font-face {
 			font-family: 'Gardiner';

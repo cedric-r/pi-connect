@@ -8,7 +8,7 @@ const TeamName = (props) => {
 	}
 	const style = {
 		border: '0',
-		fontSize: '32px',
+		fontSize: 'clamp(15px, 4.4vw, 32px)',
 		textAlign: 'center'
 	};
 	if (props.glow) {
@@ -35,7 +35,7 @@ const TeamScore = (props) => {
 	<div className="col-2 px-0">
 		<input type="number" className="form-control input-lg w-100 px-0" value={ props.val } onChange={handleChange} style={{
 			border: '0',
-			fontSize: '32px',
+			fontSize: 'clamp(16px, 4.4vw, 32px)',
 			textAlign: 'center'
 		}}/>
 	</div>

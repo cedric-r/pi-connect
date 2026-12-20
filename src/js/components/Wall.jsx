@@ -39,12 +39,15 @@ const WallPanel = (props) => {
 			if ('image' in clue)
 				SetTileImageStyle(btnStyle, clue.image);
 			cols.push(
-			<div key={j} className="col d-flex justify-content-center align-items-center px-0">
+			<div key={j} className="col d-flex justify-content-center align-items-center px-0 wall-col">
 				<button type="button" className={`btn btn-lg w-100 h-100 ${btnColor}${disabled ? ' disabled' : ''}`} onClick={handleClick} style={btnStyle} dangerouslySetInnerHTML={
 					('html' in clue) ? {__html: clue.html} : null
 				}>
 					{ ('text' in clue) ?
-						<h2 className="mb-0">{clue.text}</h2> :
+						<h2 className="mb-0 wall-clue" style={{
+							fontSize: 'clamp(10px, 3.6vw, 32px)',
+							lineHeight: '1.12'
+						}}>{clue.text}</h2> :
 						null
 					}
 				</button>
@@ -52,7 +55,7 @@ const WallPanel = (props) => {
 			);
 		}
 		rows.push(
-		<div key={i} className="row flex-fill w-100 align-self-center">
+		<div key={i} className="row flex-fill w-100 align-self-center wall-row">
 			{cols}
 		</div>
 		);

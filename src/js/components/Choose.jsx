@@ -37,7 +37,7 @@ const ChoosePanel = (props) => {
 						backgroundColor: 'navy'
 					 }}>
 						<h1 style={{
-							fontSize: '100px',
+							fontSize: 'clamp(34px, 11vw, 100px)',
 							fontFamily: 'Gardiner'
 						}}>{ChoosePanel.HIEROGLYPHS[hieroglyphIndex]}</h1>
 					</button>
@@ -51,7 +51,7 @@ const ChoosePanel = (props) => {
 		);
 	}
 	return [
-	<div key="buttons" className={`container align-self-center ${(props.numChoices == 2) ? 'w-25' : 'w-50'} flex-fill d-flex flex-column justify-content-center align-items-center`}>
+	<div key="buttons" className={`container align-self-center choose-wrap${(props.numChoices == 2) ? ' two' : ''} flex-fill d-flex flex-column justify-content-center align-items-center`}>
 		<div className="container">
 			<h1>{props.header}</h1>
 		</div>

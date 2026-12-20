@@ -1514,9 +1514,8 @@ class GameUI extends Component {
 			] : null;
 
 		return (
-		<div className="container text-center d-flex flex-column" style={{
+		<div className="container text-center d-flex flex-column game-container" style={{
 			maxWidth: '1000px',
-			padding: '20px 35px 10px 35px',
 			height: '100%'
 		}}>
 			{modal}
@@ -1533,7 +1532,7 @@ class GameUI extends Component {
 					</div>
 				</div>
 			) }
-			<footer className="">
+			<footer className="game-footer">
 				<div className="btn-toolbar w-100">
 					<div className="btn-group mr-2">
 						{startStopButton}
@@ -1544,8 +1543,8 @@ class GameUI extends Component {
 					<div className="input-group mr-2">
 						<input type="text" className={`form-control input-lg${timerRed ? ' text-danger' : ''}`} value={timer.getText()} readOnly={timer.isRunning()} onChange={this.handleTimerChange} ref={this.timerInput} style={{
 							border: '0',
-							width: '100px',
-							fontSize: '32px',
+							width: 'clamp(64px, 17vw, 100px)',
+							fontSize: 'clamp(20px, 5.2vw, 32px)',
 							textAlign: 'center'
 						}}/>
 					</div>
