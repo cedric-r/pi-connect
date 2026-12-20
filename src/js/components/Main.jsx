@@ -894,9 +894,14 @@ class GameUI extends Component {
 	}
 
 	// Every control does the same two things: work out the next state, and — at a
-	// live table — have everyone else do the same.
+	// live table — have everyone else do the same. The typed answer is the one
+	// action the game master may also take while somebody else holds the
+	// controls, so it passes on either right.
 	play(name, args) {
-		if (!this.canAct())
+		const marking = (name == 'answer' || name == 'connection');
+		const allowed = marking ?
+			(this.canAct() || this.canJudge()) : this.canAct();
+		if (!allowed)
 			return;
 		if (!this.state.live) {
 			this.applyAction(name, args);
@@ -1410,7 +1415,10 @@ class GameUI extends Component {
 		const gmMode = game.hasGameMaster();
 		const blocked = !this.canAct();
 		const judgeBlocked = !this.canJudge();
-		const timerBlocked = blocked && judgeBlocked;
+		// The answer box and the clock belong to the player on turn *or* to the
+		// game master: on two devices the teams cannot hear each other, so
+		// whoever holds the controls has to be able to type their answer.
+		const eitherBlocked = blocked && judgeBlocked;
 		const progressVal = timer.progressVal;
 		const timerRed = timer.isExpired();
 
@@ -1426,7 +1434,7 @@ class GameUI extends Component {
 			<button
 				type="button"
 				className={
-					`btn btn-md btn-success${(timer.isValid() && !timerBlocked) ? '' : ' disabled'}`
+					`btn btn-md btn-success${(timer.isValid() && !eitherBlocked) ? '' : ' disabled'}`
 				}
 				onClick={this.handleTimerStart}
 			>
@@ -1501,13 +1509,13 @@ class GameUI extends Component {
 							'Name the connection, then press Enter or Check' :
 							'Type the answer, then press Enter or Check'}
 						value={this.state.answerText}
-						readOnly={judgeBlocked}
+						readOnly={eitherBlocked}
 						onChange={this.handleAnswerChange}
 						onKeyDown={this.handleAnswerKeyDown}
 						autoComplete="off" autoCorrect="off" spellCheck={false} />
 				</div>
 				<div className="col-auto ml-2">
-					<button type="button" className={`btn btn-md btn-primary${judgeBlocked ? ' disabled' : ''}`}
+					<button type="button" className={`btn btn-md btn-primary${eitherBlocked ? ' disabled' : ''}`}
 						onClick={this.handleAnswerCheck}>
 						Check
 					</button>
@@ -1570,7 +1578,7 @@ class GameUI extends Component {
 				<div className="btn-toolbar w-100">
 					<div className="btn-group mr-2">
 						{startStopButton}
-						<button type="button" className={`btn btn-md btn-primary${timerBlocked ? ' disabled' : ''}`} onClick={this.handleTimerReset}>
+						<button type="button" className={`btn btn-md btn-primary${eitherBlocked ? ' disabled' : ''}`} onClick={this.handleTimerReset}>
 							Reset
 						</button>
 					</div>

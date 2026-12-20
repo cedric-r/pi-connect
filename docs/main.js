@@ -3980,12 +3980,16 @@ var GameUI = /*#__PURE__*/function (_Component) {
     }
 
     // Every control does the same two things: work out the next state, and — at a
-    // live table — have everyone else do the same.
+    // live table — have everyone else do the same. The typed answer is the one
+    // action the game master may also take while somebody else holds the
+    // controls, so it passes on either right.
   }, {
     key: "play",
     value: function play(name, args) {
       var _this9 = this;
-      if (!this.canAct()) return;
+      var marking = name == 'answer' || name == 'connection';
+      var allowed = marking ? this.canAct() || this.canJudge() : this.canAct();
+      if (!allowed) return;
       if (!this.state.live) {
         this.applyAction(name, args);
         return;
@@ -4594,7 +4598,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var gmMode = game.hasGameMaster();
       var blocked = !this.canAct();
       var judgeBlocked = !this.canJudge();
-      var timerBlocked = blocked && judgeBlocked;
+      // The answer box and the clock belong to the player on turn *or* to the
+      // game master: on two devices the teams cannot hear each other, so
+      // whoever holds the controls has to be able to type their answer.
+      var eitherBlocked = blocked && judgeBlocked;
       var progressVal = timer.progressVal;
       var timerRed = timer.isExpired();
       var startStopButton = timer.isRunning() ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
@@ -4603,7 +4610,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         onClick: this.handleTimerStop
       }, "Stop") : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-success".concat(timer.isValid() && !timerBlocked ? '' : ' disabled'),
+        className: "btn btn-md btn-success".concat(timer.isValid() && !eitherBlocked ? '' : ' disabled'),
         onClick: this.handleTimerStart
       }, "Start");
       var chooseHeader = stage == game_GameState.STAGE_CONNECTIONS ? 'Connections' : stage == game_GameState.STAGE_SEQUENCES ? 'Sequences' : stage == game_GameState.STAGE_WALL ? 'Wall' : '';
@@ -4692,7 +4699,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "form-control",
         placeholder: isWallConnection ? 'Name the connection, then press Enter or Check' : 'Type the answer, then press Enter or Check',
         value: this.state.answerText,
-        readOnly: judgeBlocked,
+        readOnly: eitherBlocked,
         onChange: this.handleAnswerChange,
         onKeyDown: this.handleAnswerKeyDown,
         autoComplete: "off",
@@ -4702,7 +4709,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "col-auto ml-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-primary".concat(judgeBlocked ? ' disabled' : ''),
+        className: "btn btn-md btn-primary".concat(eitherBlocked ? ' disabled' : ''),
         onClick: this.handleAnswerCheck
       }, "Check")), !isWallConnection ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "col-auto ml-2"
@@ -4749,7 +4756,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "btn-group mr-2"
       }, startStopButton, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-md btn-primary".concat(timerBlocked ? ' disabled' : ''),
+        className: "btn btn-md btn-primary".concat(eitherBlocked ? ' disabled' : ''),
         onClick: this.handleTimerReset
       }, "Reset")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "input-group mr-2"
