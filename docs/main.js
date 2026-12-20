@@ -4549,8 +4549,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 13:11"
-      }, "8785dce")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 13:27"
+      }, "55a24d3")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4915,6 +4915,11 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }, !this.state.answerVerdict ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: this.state.answerVerdict.ok ? 'text-success' : 'text-danger'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("b", null, this.state.answerVerdict.message))));
+      // A wall belongs to one player until it is solved or the clock runs
+      // out. When the clock wins, the tiles stop answering — so say which of
+      // the two happened, on every device, or a finished wall looks like a
+      // broken one.
+      var wallTimeUp = stage == game_GameState.STAGE_WALL && substage == game_GameState.SUBSTAGE_MAIN && game.wall.found.length != 4 && game.getTimeout() != 0 && timer.isExpired();
       var scoresModal = this.state.showScores ? this.renderScores() : null;
       var modal = this.state.showConfig ? [this.renderLauncher(), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         key: "backdrop",
@@ -4931,7 +4936,11 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, modal, scoresModal, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row"
-      }, teamCards), panel, answerBar, !this.state.notice ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, teamCards), panel, answerBar, !wallTimeUp ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "row no-gutters"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "col text-center text-danger"
+      }, "The wall\u2019s time is up \u2014 ", game.isRevealEnabled() ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)((react_production_min_namespaceFn().Fragment), null, "press ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("b", null, "Reveal"), " to see the groups and hand the wall on.") : /*#__PURE__*/(react_production_min_namespaceFn().createElement)((react_production_min_namespaceFn().Fragment), null, "press ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("b", null, "Back"), " to move on."))), !this.state.notice ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row no-gutters"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "col text-center text-muted"
@@ -5012,13 +5021,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "8785dce" + ', built ' + "2026-12-20 13:11"
+        title: 'Build ' + "55a24d3" + ', built ' + "2026-12-20 13:27"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "8785dce")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "55a24d3")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
