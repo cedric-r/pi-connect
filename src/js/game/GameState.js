@@ -544,8 +544,10 @@ class GameState {
 			return pos != -1 && pos < stages.length - 1;
 		}
 		if (this.stage == GameState.STAGE_VOWELS)
-			return (this.puzzleIndex < this.game.vowels.length - 1) ||
-				(this.clueIndex < 3);
+			// A round whose clock has run out is over: nothing moves it on.
+			return !this.isStageTimeUp() &&
+				((this.puzzleIndex < this.game.vowels.length - 1) ||
+				(this.clueIndex < 3));
 		if (this.stage == GameState.STAGE_SEQUENCES)
 			return this.clueIndex < 2;
 		return this.clueIndex < 3;
@@ -560,11 +562,20 @@ class GameState {
 				this.substage == GameState.STAGE_MAIN)
 			return false;
 		if (this.stage == GameState.STAGE_VOWELS)
-			return !(this.substage == GameState.SUBSTAGE_VOWELS_CATEGORY &&
-				this.puzzleIndex == 0);
+			// Nor does anything move it back. (This asked about a substage
+			// constant that does not exist, so the first category could be
+			// walked back into; the round opens there.)
+			return !this.isStageTimeUp() &&
+				!(this.substage == GameState.SUBSTAGE_CATEGORY &&
+					this.puzzleIndex == 0);
 		return this.clueIndex != 0;
 	}
 	isBackEnabled() {
+		// A round whose clock has run out is over, and a vowels round has
+		// nowhere to walk back to: walking back would start it again, with
+		// a fresh clock.
+		if (this.isStageTimeUp())
+			return false;
 		return this.substage != GameState.SUBSTAGE_CHOOSE;
 	}
 	isRevealEnabled() {
