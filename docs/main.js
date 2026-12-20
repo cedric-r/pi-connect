@@ -1914,7 +1914,10 @@ class GameState {
 		this.timer = new game_TimerUI(0);
 		this.turn = 0;
 		this.stage = this.getDefaultStage();
-		this.substage = GameState.SUBSTAGE_CHOOSE;
+		// The vowels round has no chooser — its first screen is the category,
+		// which is what the host reads out — so a game that is only the vowels
+		// must open there. Every other round opens on its board.
+		this.substage = GameState.GetOpeningSubstage(this.stage);
 		this.puzzleIndex = 0;
 		this.clueIndex = 0;
 		this.isRevealed = false;
@@ -2100,6 +2103,12 @@ class GameState {
 			return false;
 		return this.getTimeout() != 0 && this.timer.isExpired();
 	}
+	// The screen a round opens on: the vowels round announces its category
+	// first, and every other round opens on its board of puzzles.
+	static GetOpeningSubstage(stage) {
+		return (stage == GameState.STAGE_VOWELS) ?
+			GameState.SUBSTAGE_CATEGORY : GameState.SUBSTAGE_CHOOSE;
+	}
 	// The round on screen, finished: every puzzle in it has been played.
 	isStageComplete() {
 		const stage = this.getAllStages().find((s) => s.id == this.stage);
@@ -2275,7 +2284,8 @@ class GameState {
 			},
 			turn: { $set: 0 },
 			stage: { $set: this.getDefaultStage() },
-			substage: { $set: GameState.SUBSTAGE_CHOOSE },
+			substage: { $set: GameState.GetOpeningSubstage(
+				this.getDefaultStage()) },
 			chosen: { $set: [] }
 		});
 	}
@@ -3923,10 +3933,29 @@ var GameUI = /*#__PURE__*/function (_Component) {
           var wall = _step2.value;
           if (!Array.isArray(wall.perm) || wall.perm.length != 16) wall.perm = js_Util.GetRandomPermutation(16);
         }
+        // The vowels round invents its own spacing when it is read — a gap every
+        // few consonants — so two devices reading the same file would show
+        // different clues. Read it once here and write the clues into the spec,
+        // exactly as the wall layout is fixed, so the table shares one board.
       } catch (err) {
         _iterator2.e(err);
       } finally {
         _iterator2.f();
+      }
+      if ((game.vowels || []).length > 0) {
+        var read = new game_GameState(parseGame(game)).game.vowels;
+        game.vowels = read.map(function (item) {
+          return {
+            desc: item.desc,
+            data: item.data.map(function (word) {
+              return {
+                clue: word.clue,
+                solution: word.solution,
+                accepts: word.accepts || []
+              };
+            })
+          };
+        });
       }
       return game;
     }
@@ -4156,6 +4185,20 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
     }
 
+    // Who may buzz. The vowels round is a race between the teams, so holding
+    // the controls has nothing to do with it: either team at the table may
+    // press, and the table decides which of them got there first. A game
+    // master and a watcher do not buzz.
+  }, {
+    key: "canBuzz",
+    value: function canBuzz() {
+      var live = this.state.live;
+      if (!live) return true;
+      var game = this.state.game;
+      if (!game || !game.isLeftRightEnabled()) return false;
+      return live.role === 'team0' || live.role === 'team1';
+    }
+
     // Apply an action to the game in front of us — whether we just made it or
     // heard it from the table.
   }, {
@@ -4190,7 +4233,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     value: function play(name, args) {
       var _this0 = this;
       var marking = name == 'answer' || name == 'connection';
-      var allowed = marking ? this.canAct() || this.canJudge() : this.canAct();
+      var allowed = name == 'buzz' ? this.canBuzz() : marking ? this.canAct() || this.canJudge() : this.canAct();
       if (!allowed) return;
       if (!this.state.live) {
         this.applyAction(name, args);
@@ -4573,8 +4616,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 14:00"
-      }, "db1858b")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 14:10"
+      }, "89d6a9b")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4858,7 +4901,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         showPuzzle: substage != game_GameState.SUBSTAGE_CATEGORY
       }) : null;
       var correctWrongDisabled = !game.isCorrectWrongEnabled() || judgeBlocked;
-      var leftRightDisabled = !game.isLeftRightEnabled() || judgeBlocked;
+      var leftRightDisabled = !game.isLeftRightEnabled() || !this.canBuzz();
       var buzzButtons = numTeams > 1 && stage == game_GameState.STAGE_VOWELS && (substage == game_GameState.SUBSTAGE_CATEGORY || substage == game_GameState.SUBSTAGE_MAIN) ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group mr-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
@@ -5045,13 +5088,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "db1858b" + ', built ' + "2026-12-20 14:00"
+        title: 'Build ' + "89d6a9b" + ', built ' + "2026-12-20 14:10"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "db1858b")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "89d6a9b")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
