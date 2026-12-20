@@ -110,7 +110,7 @@ enough and want to see the answers.</p>
   <tr><td class="btnname">Next</td><td>Forward a clue, or on to the next round once the round is done.</td></tr>
   <tr><td class="btnname">Back</td><td>Abandons this puzzle and returns to the panel where you choose which puzzle to play next. On a wall it also passes the turn.</td></tr>
   <tr><td class="btnname">Config</td><td>Reopens the launcher: change the game, the rounds, the teams, the skill level — or start a different game altogether.</td></tr>
-  <tr><td class="btnname">Turn</td><td>Swaps which team is playing. Only in a two-team game; the glowing card shows whose turn it is.</td></tr>
+  <tr><td class="btnname">Turn</td><td>Swaps which team is playing &mdash; and once the round is finished it moves the game on to the next round instead, since there is nothing left to swap. Only in a two-team game; the glowing card shows whose turn it is.</td></tr>
   <tr><td class="btnname">Scores</td><td>What each team has won so far, round by round, with running totals. See <a href="#scores">Keeping score</a>.</td></tr>
   <tr><td class="btnname">Reveal</td><td>Shows the answer. On a wall it fills in every group you have not found yet (except on Hard, where it is not available until the wall is finished).</td></tr>
   <tr><td class="btnname">◄ ►</td><td>The two buzzer buttons, in a two-team vowel round: the first team to buzz presses their side, and the arrows decide who answers.</td></tr>
@@ -119,6 +119,8 @@ enough and want to see the answers.</p>
 <h2 id="progress">Finishing a round, and finishing the game</h2>
 <p>Once a round has been played, its tile on the chooser is greyed out <em>and</em> cannot be opened
 again &mdash; so the board always shows exactly what is left.</p>
+<p><strong>Every round starts with the first team.</strong> The last round&rsquo;s go does not carry over
+into the next one, so a round is never started by whoever happened to be holding the controls.</p>
 <p>When every round of a game is done, the next game in the launcher's list starts by itself. The number
 of teams and the skill level carry over; the rounds come from that next game's own file. If the site
 only has the one game, nothing happens and you stay where you are.</p>
@@ -161,6 +163,14 @@ or <strong>watching</strong>.</p>
       whoever has just played a question steps back and the other team picks the next one from the
       board &mdash; win, lose, or a question both teams missed. Play as <strong>Team 1</strong> and
       <strong>Team 2</strong>, one on each device, to take turns.</li>
+  <li><strong>A right answer hands the board over by itself.</strong> Nobody presses
+      <span class="btnname">Turn</span>: the team that did not answer is on the controls the moment the
+      answer is marked, looking at the chooser with that question greyed out.</li>
+  <li><strong>Every round starts with Team 1.</strong> When a round finishes and the next one begins,
+      the controls go back to the first team.</li>
+  <li><strong>A finished game hands on to the next one at the table.</strong> The host's device asks the
+      table for the next game and the table gives it to everyone at once, with the controls back on
+      Team 1 — so no device is left playing the old game.</li>
   <li><strong>A finished wall hands over too.</strong> Four groups in, and the next pick belongs to
       the other team, exactly as answering a connection does.</li>
   <li><strong>A game master judges rather than plays.</strong> Their badge reads
@@ -275,9 +285,13 @@ above a clue is what answering <em>now</em> is worth.</p>
 </table>
 <p><strong>Sequences</strong> work the same way, except only three of the four items are ever turned over: the fourth
 slot stays a <strong>?</strong>, and the answer is whatever belongs in it.</p>
-<div class="note"><p>Once the answer is revealed the clock has stopped and <span class="btnname">Next</span> goes
-dead. Press <span class="btnname">Back</span> to return to that round’s chooser — a grid of hieroglyph tiles, one per
-puzzle, the ones already answered greyed out — and pick the next one.</p></div>
+<div class="note"><p><strong>A right answer ends the question and the game goes straight back to that
+round&rsquo;s chooser</strong> &mdash; a grid of hieroglyph tiles, one per puzzle, the ones already answered
+greyed out &mdash; with the go on the other team, who pick the next one. There is nothing to press. The
+connection you have just got is printed beside the board, which is what the reveal would have shown you.</p>
+<p>A question the teams <em>miss</em> stays on screen with the answer revealed, because that is the part
+worth reading; <span class="btnname">Turn</span> (or <span class="btnname">Back</span>) takes you to the chooser from
+there. Once the answer is up the clock has stopped and <span class="btnname">Next</span> goes dead.</p></div>
 
 <h2>Vowels</h2>
 <p>A category is announced, then a run of consonants with the vowels taken out; the team has to say the words.
@@ -287,7 +301,7 @@ hands the rest to the other team.</p>
 <h2>One team or two</h2>
 <table>
   <tr><th>One team</th><td>No buzzers, no turn, no passing: you are solving the puzzles. Wrong answers simply reveal the answer and move on. The score is still kept, so you can try the same wall again and compare.</td></tr>
-  <tr><th>Two teams</th><td>Head to head. The glowing card is the team in play, <span class="btnname">Turn</span> swaps them, and a wrong answer passes the puzzle across. Game controllers can be plugged in and used as buzzers — plug them in before you start and the launcher will show them.</td></tr>
+  <tr><th>Two teams</th><td>Head to head. The glowing card is the team in play, a right answer hands the chooser to the other team, every round starts with Team 1, and a wrong answer passes the puzzle across. <span class="btnname">Turn</span> swaps the teams by hand. Game controllers can be plugged in and used as buzzers — plug them in before you start and the launcher will show them.</td></tr>
 </table>
 
 <h2>Links that set the game up for you</h2>

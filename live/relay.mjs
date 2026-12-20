@@ -176,6 +176,36 @@ class Room {
 		this.touched = Date.now();
 	}
 
+	// Hand the table on to the next game in the launcher's list. Only the host
+	// asks for this, and only when the game it is playing is finished; the table
+	// does the rest, so every device moves together. The move log starts again —
+	// nothing in it belongs to the new game — and the controls go back to the
+	// first team, which is who plays the new game's first question.
+	advance(spec) {
+		if (!spec || typeof spec !== 'object')
+			return { error: 'no game to play' };
+		let next = null;
+		try {
+			next = new GameState(parseGame(spec));
+		} catch (err) {
+			return { error: 'that game could not be read' };
+		}
+		this.spec = spec;
+		this.state = next;
+		this.log = [];
+		this.seq += 1;
+		this.controller = (next.getNumTeams() > 1) ? 'team0' :
+			(this.gmRole || 'team0');
+		this.touched = Date.now();
+		this.broadcast('nextgame', spec);
+		this.broadcast('replay', { actions: [] });
+		this.broadcast('roster', this.roster());
+		log(`table ${this.code}: next game — ` +
+			`${next.getEnabledStages().length} round(s), ` +
+			`controls -> ${this.controller}`);
+		return { seq: this.seq };
+	}
+
 	// Apply a move. This is the whole point of the relay: nothing is broadcast
 	// until it has been played here, and a move that changes nothing is refused.
 	act(client, name, args) {
@@ -283,6 +313,20 @@ async function action(req, res) {
 	const room = roomFor(body.room, res);
 	if (!room)
 		return;
+	// Handing the table on to the next game is the host's job, and it is not a
+	// move: it replaces the game rather than playing it.
+	if (String(body.action || '') === 'advance') {
+		if (body.id !== room.creator) {
+			log(`table ${room.code}: ${body.id} may not change the game`);
+			return sendJson(res, 403, { error: 'not yours to change' });
+		}
+		const moved = room.advance(body.args ? body.args[0] : null);
+		if (moved.error) {
+			log(`table ${room.code}: refused the next game — ${moved.error}`);
+			return sendJson(res, 409, { error: moved.error });
+		}
+		return sendJson(res, 200, { seq: moved.seq });
+	}
 	const who = room.mayAct(body.id);
 	if (!who) {
 		log(`table ${room.code}: ${body.id} is not allowed to play`);

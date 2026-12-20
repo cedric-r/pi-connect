@@ -701,6 +701,20 @@ class GameState {
 	// Every round this game plays, and every puzzle in each of them, has been
 	// played. A wall counts only once its four groups are in, not when it is
 	// merely opened.
+	// The round on screen, finished: every puzzle in it has been played.
+	isStageComplete() {
+		const stage = this.getAllStages().find((s) => s.id == this.stage);
+		if (!stage || stage.count == 0)
+			return false;
+		return this.getPlayedCount(stage) >= stage.count;
+	}
+	// The puzzle on screen, finished: answered, or a wall with all four groups
+	// in. This is what tells the Turn button there is nothing left to turn.
+	isPuzzleFinished() {
+		if (this.stage == GameState.STAGE_WALL)
+			return this.wall.found.length == 4;
+		return this.isRevealed;
+	}
 	isGameComplete() {
 		const stages = this.getEnabledStages();
 		if (stages.length == 0)
@@ -822,14 +836,19 @@ class GameState {
 			turn: { $set: (this.turn + 1) % 2 }
 		});
 	}
-	// The Turn button. A live puzzle hands the next go to the other team; a
-	// puzzle that has already been answered hands over at the chooser instead,
-	// so the team coming on sees the list with the played ones greyed out. The
-	// answer itself has already settled whose turn the next puzzle is.
+	// The Turn button, three jobs in order:
+	//   * at the board with the round finished there is nothing left to turn
+	//     over, so it moves the game on to the next round;
+	//   * a puzzle that has already been finished (answered, or a wall with its
+	//     four groups in) hands over at the chooser instead, so the team coming
+	//     on sees the list with the played ones greyed out — the answer itself
+	//     has already settled whose turn the next puzzle is;
+	//   * otherwise it simply hands the go to the other team.
 	getTurn() {
-		if (this.isRevealed &&
-				this.substage != GameState.SUBSTAGE_CHOOSE &&
-				this.stage != GameState.STAGE_WALL)
+		if (this.substage == GameState.SUBSTAGE_CHOOSE)
+			return (this.isNextEnabled() && this.isStageComplete()) ?
+				this.getNext() : this.getChangeTurn();
+		if (this.isPuzzleFinished())
 			return this.getBack();
 		return this.getChangeTurn();
 	}
@@ -979,9 +998,12 @@ class GameState {
 			const pos = stages.findIndex((s) => s.id == this.stage);
 			if (pos == -1 || pos >= stages.length - 1)
 				return this;
-			const stage = stages[pos + 1].id;
-			return (stage == GameState.STAGE_WALL ?
-				this.getChangeTurn() : this).getEnterStage(stage);
+			// A new round starts with the first team: the last round's go
+			// does not carry over into it, so nobody is left waiting on a
+			// round they did not start.
+			return immutability_helper_default()()(this, {
+				turn: { $set: 0 }
+			}).getEnterStage(stages[pos + 1].id);
 		}
 		if (this.stage == GameState.STAGE_VOWELS) {
 			if (this.substage == GameState.SUBSTAGE_CATEGORY)
@@ -1086,6 +1108,10 @@ class GameState {
 			// that did not choose this one chooses the next. If the first team
 			// missed, that move already happened, so a passed puzzle answered by
 			// the other team must not move it a second time.
+			// A right answer ends the question, so the game goes straight back
+			// to the board: the team that did not choose this one is on the
+			// controls already and chooses the next, without pressing Turn.
+			// What the reveal would have shown goes in the verdict instead.
 			const flip = (this.substage == GameState.SUBSTAGE_MAIN);
 			return immutability_helper_default()()(
 				(flip ? this.getChangeTurn() : this)
@@ -1094,7 +1120,8 @@ class GameState {
 					game_Mechanics.IndexToPoints(this.clueIndex),
 					this.getCurrentSolutionText()), {
 				clueIndex: { $set: 3 },
-				isRevealed: { $set: true }
+				isRevealed: { $set: true },
+				substage: { $set: GameState.SUBSTAGE_CHOOSE }
 			});
 		}
 		if (this.stage == GameState.STAGE_WALL) {
@@ -1186,10 +1213,16 @@ class GameState {
 		return this.getStartRound(index);
 	}
 
-	// How many puzzles the round being played actually has.
+	// How many puzzles the round being played actually has. The wall round's
+	// puzzles are stored under `walls`, so the field name is not just the name
+	// of the round — reading `game.wall` finds nothing and refuses every wall.
 	getPuzzleCount() {
-		const name = this.getStageName(this.stage);
-		return name ? (this.game[name] || []).length : 0;
+		const field = {};
+		field[GameState.STAGE_CONNECTIONS] = 'connections';
+		field[GameState.STAGE_SEQUENCES] = 'sequences';
+		field[GameState.STAGE_WALL] = 'walls';
+		field[GameState.STAGE_VOWELS] = 'vowels';
+		return (this.game[field[this.stage]] || []).length;
 	}
 	getWallClick(index) {
 		// A wall is sixteen tiles. Anything else would be truncated into one of
@@ -1603,8 +1636,12 @@ function judgeAnswer(game, given, forced) {
 	const passes = twoTeams && (
 		game.substage == game_GameState.SUBSTAGE_MAIN ||
 		game.substage == game_GameState.SUBSTAGE_BUZZED);
+	// A right answer goes straight back to the board, so the solution goes in
+	// the verdict — it is the one thing the reveal would have shown.
+	const solution = ok ? game.getCurrentSolutionText() : '';
 	const message = ok ?
-		`Correct — ${points} point${points == 1 ? '' : 's'}.`
+		`Correct — ${points} point${points == 1 ? '' : 's'}.` +
+			(solution ? ` It was: ${solution}.` : '')
 		: passes ? 'Not it — over to the other team.' : 'Not it.';
 	return { ok: ok, message: message, given: given };
 }
@@ -1802,6 +1839,36 @@ class Room {
 		this.touched = Date.now();
 	}
 
+	// Hand the table on to the next game in the launcher's list. Only the host
+	// asks for this, and only when the game it is playing is finished; the table
+	// does the rest, so every device moves together. The move log starts again —
+	// nothing in it belongs to the new game — and the controls go back to the
+	// first team, which is who plays the new game's first question.
+	advance(spec) {
+		if (!spec || typeof spec !== 'object')
+			return { error: 'no game to play' };
+		let next = null;
+		try {
+			next = new game_GameState(parseGame(spec));
+		} catch (err) {
+			return { error: 'that game could not be read' };
+		}
+		this.spec = spec;
+		this.state = next;
+		this.log = [];
+		this.seq += 1;
+		this.controller = (next.getNumTeams() > 1) ? 'team0' :
+			(this.gmRole || 'team0');
+		this.touched = Date.now();
+		this.broadcast('nextgame', spec);
+		this.broadcast('replay', { actions: [] });
+		this.broadcast('roster', this.roster());
+		log(`table ${this.code}: next game — ` +
+			`${next.getEnabledStages().length} round(s), ` +
+			`controls -> ${this.controller}`);
+		return { seq: this.seq };
+	}
+
 	// Apply a move. This is the whole point of the relay: nothing is broadcast
 	// until it has been played here, and a move that changes nothing is refused.
 	act(client, name, args) {
@@ -1909,6 +1976,20 @@ async function action(req, res) {
 	const room = roomFor(body.room, res);
 	if (!room)
 		return;
+	// Handing the table on to the next game is the host's job, and it is not a
+	// move: it replaces the game rather than playing it.
+	if (String(body.action || '') === 'advance') {
+		if (body.id !== room.creator) {
+			log(`table ${room.code}: ${body.id} may not change the game`);
+			return sendJson(res, 403, { error: 'not yours to change' });
+		}
+		const moved = room.advance(body.args ? body.args[0] : null);
+		if (moved.error) {
+			log(`table ${room.code}: refused the next game — ${moved.error}`);
+			return sendJson(res, 409, { error: moved.error });
+		}
+		return sendJson(res, 200, { seq: moved.seq });
+	}
 	const who = room.mayAct(body.id);
 	if (!who) {
 		log(`table ${room.code}: ${body.id} is not allowed to play`);

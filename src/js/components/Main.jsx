@@ -659,23 +659,49 @@ class GameUI extends Component {
 				new Error(`HTTP ${resp.status}`))))
 			.then((raw) => {
 				const withMeta = applyLauncherSettings(raw, null, teams, skill);
-				const game = new GameState(parseGame(withMeta));
-				this.isAdvancing = false;
-				this.setState({
-					game: game,
-					currentGameFile: next.file,
-					currentGameName: next.name,
-					answerText: '',
-					answerVerdict: null,
-					notice: {
-						text: `That's the game — starting “${next.name}”.`,
-						for: questionIdentity(game)
-					}
-				});
+				const live = this.state.live;
+				if (live) {
+					// The table owns the game, so the table moves on to the next
+					// one: the relay swaps it and hands it to every device at
+					// once, with the controls back on the first team. A device
+					// that changed game on its own would leave the others
+					// playing the old one.
+					return this.livePost('/live/action', {
+						room: live.room, id: live.id,
+						action: 'advance', args: [withMeta]
+					}).then((body) => {
+						this.isAdvancing = false;
+						if (body && body.error) {
+							this.setState({ liveError:
+								'The table did not move on: ' + body.error });
+							return;
+						}
+						this.startNextGame(withMeta, next);
+					});
+				}
+				this.startNextGame(withMeta, next);
 			})
 			.catch(() => {
 				this.isAdvancing = false;
 			});
+	}
+
+	// The next game in the list, on this device. At a table the host is the one
+	// that asked for it, so it is also the one that starts playing it.
+	startNextGame(withMeta, next) {
+		const game = new GameState(parseGame(withMeta));
+		this.isAdvancing = false;
+		this.setState({
+			game: game,
+			currentGameFile: next.file,
+			currentGameName: next.name,
+			answerText: '',
+			answerVerdict: null,
+			notice: {
+				text: `That's the game — starting “${next.name}”.`,
+				for: questionIdentity(game)
+			}
+		}, () => this.publishControl(game));
 	}
 
 	// ------------------------------------------------------------- live tables
@@ -761,6 +787,18 @@ class GameUI extends Component {
 				return;         // already playing it here
 			const game = new GameState(parseGame(JSON.parse(e.data)));
 			this.setState({ game: game, showConfig: false });
+		});
+		// A finished game hands on to the next one in the list. The relay sends
+		// it to the whole table, so the devices move together and no one is left
+		// playing the old game.
+		source.addEventListener('nextgame', (e) => {
+			if (this.state.live && this.state.live.host)
+				return;         // the host already has it
+			const game = new GameState(parseGame(JSON.parse(e.data)));
+			this.setState({ game: game, showConfig: false,
+				answerText: '', answerVerdict: null,
+				notice: { text: 'The table has moved on to the next game.',
+					for: questionIdentity(game) } });
 		});
 		source.addEventListener('action', (e) => {
 			const data = JSON.parse(e.data);

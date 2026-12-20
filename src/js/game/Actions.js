@@ -66,8 +66,12 @@ function judgeAnswer(game, given, forced) {
 	const passes = twoTeams && (
 		game.substage == GameState.SUBSTAGE_MAIN ||
 		game.substage == GameState.SUBSTAGE_BUZZED);
+	// A right answer goes straight back to the board, so the solution goes in
+	// the verdict — it is the one thing the reveal would have shown.
+	const solution = ok ? game.getCurrentSolutionText() : '';
 	const message = ok ?
-		`Correct — ${points} point${points == 1 ? '' : 's'}.`
+		`Correct — ${points} point${points == 1 ? '' : 's'}.` +
+			(solution ? ` It was: ${solution}.` : '')
 		: passes ? 'Not it — over to the other team.' : 'Not it.';
 	return { ok: ok, message: message, given: given };
 }
