@@ -38,6 +38,14 @@
 		.choose-wrap.two {
 			width: 25%;
 		}
+		/* The verdict says what the player offered, which can be a long phrase.
+		   It shrinks and wraps only when the row would overflow, so the desktop
+		   keeps the cell at its content width. */
+		.answer-verdict {
+			min-width: 0;
+			flex-shrink: 1;
+			overflow-wrap: anywhere;
+		}
 		@media (max-width: 767.98px) {
 			.game-container {
 				padding: 6px 8px 4px 8px;

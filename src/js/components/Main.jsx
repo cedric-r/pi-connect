@@ -1569,7 +1569,7 @@ class GameUI extends Component {
 				this.state.answerVerdict == null) ? null : (
 			<div className="row no-gutters align-items-center mb-2">
 				{answerBox}
-				<div className="col-auto ml-3 text-left" style={{
+				<div className="col-auto ml-3 text-left answer-verdict" style={{
 					minWidth: '170px'
 				}}>
 					{ (!this.state.answerVerdict) ? null : (
