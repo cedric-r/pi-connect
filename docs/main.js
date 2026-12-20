@@ -2085,6 +2085,20 @@ class GameState {
 	// Every round this game plays, and every puzzle in each of them, has been
 	// played. A wall counts only once its four groups are in, not when it is
 	// merely opened.
+	// The round on screen, finished: every puzzle in it has been played.
+	isStageComplete() {
+		const stage = this.getAllStages().find((s) => s.id == this.stage);
+		if (!stage || stage.count == 0)
+			return false;
+		return this.getPlayedCount(stage) >= stage.count;
+	}
+	// The puzzle on screen, finished: answered, or a wall with all four groups
+	// in. This is what tells the Turn button there is nothing left to turn.
+	isPuzzleFinished() {
+		if (this.stage == GameState.STAGE_WALL)
+			return this.wall.found.length == 4;
+		return this.isRevealed;
+	}
 	isGameComplete() {
 		const stages = this.getEnabledStages();
 		if (stages.length == 0)
@@ -2206,14 +2220,19 @@ class GameState {
 			turn: { $set: (this.turn + 1) % 2 }
 		});
 	}
-	// The Turn button. A live puzzle hands the next go to the other team; a
-	// puzzle that has already been answered hands over at the chooser instead,
-	// so the team coming on sees the list with the played ones greyed out. The
-	// answer itself has already settled whose turn the next puzzle is.
+	// The Turn button, three jobs in order:
+	//   * at the board with the round finished there is nothing left to turn
+	//     over, so it moves the game on to the next round;
+	//   * a puzzle that has already been finished (answered, or a wall with its
+	//     four groups in) hands over at the chooser instead, so the team coming
+	//     on sees the list with the played ones greyed out — the answer itself
+	//     has already settled whose turn the next puzzle is;
+	//   * otherwise it simply hands the go to the other team.
 	getTurn() {
-		if (this.isRevealed &&
-				this.substage != GameState.SUBSTAGE_CHOOSE &&
-				this.stage != GameState.STAGE_WALL)
+		if (this.substage == GameState.SUBSTAGE_CHOOSE)
+			return (this.isNextEnabled() && this.isStageComplete()) ?
+				this.getNext() : this.getChangeTurn();
+		if (this.isPuzzleFinished())
 			return this.getBack();
 		return this.getChangeTurn();
 	}
@@ -2363,9 +2382,12 @@ class GameState {
 			const pos = stages.findIndex((s) => s.id == this.stage);
 			if (pos == -1 || pos >= stages.length - 1)
 				return this;
-			const stage = stages[pos + 1].id;
-			return (stage == GameState.STAGE_WALL ?
-				this.getChangeTurn() : this).getEnterStage(stage);
+			// A new round starts with the first team: the last round's go
+			// does not carry over into it, so nobody is left waiting on a
+			// round they did not start.
+			return immutability_helper_default()()(this, {
+				turn: { $set: 0 }
+			}).getEnterStage(stages[pos + 1].id);
 		}
 		if (this.stage == GameState.STAGE_VOWELS) {
 			if (this.substage == GameState.SUBSTAGE_CATEGORY)
@@ -2470,6 +2492,10 @@ class GameState {
 			// that did not choose this one chooses the next. If the first team
 			// missed, that move already happened, so a passed puzzle answered by
 			// the other team must not move it a second time.
+			// A right answer ends the question, so the game goes straight back
+			// to the board: the team that did not choose this one is on the
+			// controls already and chooses the next, without pressing Turn.
+			// What the reveal would have shown goes in the verdict instead.
 			const flip = (this.substage == GameState.SUBSTAGE_MAIN);
 			return immutability_helper_default()()(
 				(flip ? this.getChangeTurn() : this)
@@ -2478,7 +2504,8 @@ class GameState {
 					game_Mechanics.IndexToPoints(this.clueIndex),
 					this.getCurrentSolutionText()), {
 				clueIndex: { $set: 3 },
-				isRevealed: { $set: true }
+				isRevealed: { $set: true },
+				substage: { $set: GameState.SUBSTAGE_CHOOSE }
 			});
 		}
 		if (this.stage == GameState.STAGE_WALL) {
@@ -2570,10 +2597,16 @@ class GameState {
 		return this.getStartRound(index);
 	}
 
-	// How many puzzles the round being played actually has.
+	// How many puzzles the round being played actually has. The wall round's
+	// puzzles are stored under `walls`, so the field name is not just the name
+	// of the round — reading `game.wall` finds nothing and refuses every wall.
 	getPuzzleCount() {
-		const name = this.getStageName(this.stage);
-		return name ? (this.game[name] || []).length : 0;
+		const field = {};
+		field[GameState.STAGE_CONNECTIONS] = 'connections';
+		field[GameState.STAGE_SEQUENCES] = 'sequences';
+		field[GameState.STAGE_WALL] = 'walls';
+		field[GameState.STAGE_VOWELS] = 'vowels';
+		return (this.game[field[this.stage]] || []).length;
 	}
 	getWallClick(index) {
 		// A wall is sixteen tiles. Anything else would be truncated into one of
@@ -2864,8 +2897,12 @@ function judgeAnswer(game, given, forced) {
 	const passes = twoTeams && (
 		game.substage == game_GameState.SUBSTAGE_MAIN ||
 		game.substage == game_GameState.SUBSTAGE_BUZZED);
+	// A right answer goes straight back to the board, so the solution goes in
+	// the verdict — it is the one thing the reveal would have shown.
+	const solution = ok ? game.getCurrentSolutionText() : '';
 	const message = ok ?
-		`Correct — ${points} point${points == 1 ? '' : 's'}.`
+		`Correct — ${points} point${points == 1 ? '' : 's'}.` +
+			(solution ? ` It was: ${solution}.` : '')
 		: passes ? 'Not it — over to the other team.' : 'Not it.';
 	return { ok: ok, message: message, given: given };
 }
@@ -3759,21 +3796,55 @@ var GameUI = /*#__PURE__*/function (_Component) {
         return resp.ok ? resp.json() : Promise.reject(new Error("HTTP ".concat(resp.status)));
       }).then(function (raw) {
         var withMeta = applyLauncherSettings(raw, null, teams, skill);
-        var game = new game_GameState(parseGame(withMeta));
-        _this6.isAdvancing = false;
-        _this6.setState({
-          game: game,
-          currentGameFile: next.file,
-          currentGameName: next.name,
-          answerText: '',
-          answerVerdict: null,
-          notice: {
-            text: "That's the game \u2014 starting \u201C".concat(next.name, "\u201D."),
-            "for": questionIdentity(game)
-          }
-        });
+        var live = _this6.state.live;
+        if (live) {
+          // The table owns the game, so the table moves on to the next
+          // one: the relay swaps it and hands it to every device at
+          // once, with the controls back on the first team. A device
+          // that changed game on its own would leave the others
+          // playing the old one.
+          return _this6.livePost('/live/action', {
+            room: live.room,
+            id: live.id,
+            action: 'advance',
+            args: [withMeta]
+          }).then(function (body) {
+            _this6.isAdvancing = false;
+            if (body && body.error) {
+              _this6.setState({
+                liveError: 'The table did not move on: ' + body.error
+              });
+              return;
+            }
+            _this6.startNextGame(withMeta, next);
+          });
+        }
+        _this6.startNextGame(withMeta, next);
       })["catch"](function () {
         _this6.isAdvancing = false;
+      });
+    }
+
+    // The next game in the list, on this device. At a table the host is the one
+    // that asked for it, so it is also the one that starts playing it.
+  }, {
+    key: "startNextGame",
+    value: function startNextGame(withMeta, next) {
+      var _this7 = this;
+      var game = new game_GameState(parseGame(withMeta));
+      this.isAdvancing = false;
+      this.setState({
+        game: game,
+        currentGameFile: next.file,
+        currentGameName: next.name,
+        answerText: '',
+        answerVerdict: null,
+        notice: {
+          text: "That's the game \u2014 starting \u201C".concat(next.name, "\u201D."),
+          "for": questionIdentity(game)
+        }
+      }, function () {
+        return _this7.publishControl(game);
       });
     }
 
@@ -3849,7 +3920,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "connectLive",
     value: function connectLive(live) {
-      var _this7 = this;
+      var _this8 = this;
       if (this.liveSource) {
         this.liveSource.close();
         this.liveSource = null;
@@ -3858,7 +3929,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var source = new EventSource(url);
       this.liveSource = source;
       var merge = function merge(fields) {
-        _this7.setState(function (state) {
+        _this8.setState(function (state) {
           return state.live ? immutability_helper_default()()(state, {
             live: {
               $merge: fields
@@ -3884,17 +3955,17 @@ var GameUI = /*#__PURE__*/function (_Component) {
             team1: 'Team 2',
             watch: 'a watcher'
           };
-          _this7.setState({
+          _this8.setState({
             notice: {
               text: 'This table already has ' + (names[data.movedFrom] || data.movedFrom) + ' — you are ' + (names[data.role] || data.role) + '.',
-              "for": questionIdentity(_this7.state.game)
+              "for": questionIdentity(_this8.state.game)
             }
           });
         }
       });
       source.addEventListener('roster', function (e) {
         var data = JSON.parse(e.data);
-        _this7.setState(function (state) {
+        _this8.setState(function (state) {
           return state.live ? immutability_helper_default()()(state, {
             live: {
               $merge: {
@@ -3905,33 +3976,50 @@ var GameUI = /*#__PURE__*/function (_Component) {
             }
           }) : null;
         }, function () {
-          return _this7.publishControl();
+          return _this8.publishControl();
         });
       });
       source.addEventListener('game', function (e) {
-        if (_this7.state.live && _this7.state.live.host) return; // already playing it here
+        if (_this8.state.live && _this8.state.live.host) return; // already playing it here
         var game = new game_GameState(parseGame(JSON.parse(e.data)));
-        _this7.setState({
+        _this8.setState({
           game: game,
           showConfig: false
         });
       });
+      // A finished game hands on to the next one in the list. The relay sends
+      // it to the whole table, so the devices move together and no one is left
+      // playing the old game.
+      source.addEventListener('nextgame', function (e) {
+        if (_this8.state.live && _this8.state.live.host) return; // the host already has it
+        var game = new game_GameState(parseGame(JSON.parse(e.data)));
+        _this8.setState({
+          game: game,
+          showConfig: false,
+          answerText: '',
+          answerVerdict: null,
+          notice: {
+            text: 'The table has moved on to the next game.',
+            "for": questionIdentity(game)
+          }
+        });
+      });
       source.addEventListener('action', function (e) {
         var data = JSON.parse(e.data);
-        _this7.applyAction(data.action, data.args);
+        _this8.applyAction(data.action, data.args);
       });
       // The relay replays the moves already played, so a device that joins in
       // the middle of a game arrives in step instead of at the beginning. The
       // host is already playing it and must not apply them twice.
       source.addEventListener('replay', function (e) {
-        if (_this7.state.live && _this7.state.live.host) return;
+        if (_this8.state.live && _this8.state.live.host) return;
         var data = JSON.parse(e.data);
         var _iterator3 = Main_createForOfIteratorHelper(data.actions || []),
           _step3;
         try {
           for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
             var move = _step3.value;
-            _this7.applyAction(move.action, move.args);
+            _this8.applyAction(move.action, move.args);
           }
         } catch (err) {
           _iterator3.e(err);
@@ -3944,13 +4032,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         try {
           message = JSON.parse(e.data).error || message;
         } catch (err) {/* keep the default */}
-        if (_this7.liveSource) {
-          _this7.liveSource.close();
-          _this7.liveSource = null;
+        if (_this8.liveSource) {
+          _this8.liveSource.close();
+          _this8.liveSource = null;
         }
         // Keep the launcher on screen. A device that quietly leaves the
         // table would go on playing a game of its own.
-        _this7.setState({
+        _this8.setState({
           live: null,
           liveError: message,
           showConfig: true
@@ -4004,7 +4092,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "publishControl",
     value: function publishControl(game) {
-      var _this8 = this;
+      var _this9 = this;
       var live = this.state.live;
       if (!live || !live.host || !live.connected) return;
       var g = game || this.state.game;
@@ -4019,10 +4107,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
         id: live.id,
         to: want
       }).then(function (body) {
-        if (body && body.error) _this8.setState({
+        if (body && body.error) _this9.setState({
           liveError: 'The controls did not move: ' + body.error
         });
-        if (body && body.controller) _this8.setState(function (state) {
+        if (body && body.controller) _this9.setState(function (state) {
           return state.live ? immutability_helper_default()()(state, {
             live: {
               $merge: {
@@ -4066,7 +4154,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "play",
     value: function play(name, args) {
-      var _this9 = this;
+      var _this0 = this;
       var marking = name == 'answer' || name == 'connection';
       var allowed = marking ? this.canAct() || this.canJudge() : this.canAct();
       if (!allowed) return;
@@ -4082,18 +4170,18 @@ var GameUI = /*#__PURE__*/function (_Component) {
         args: args || []
       }).then(function (body) {
         if (body && body.error) {
-          _this9.setState({
+          _this0.setState({
             liveError: body.error
           });
           return;
         }
-        _this9.applyAction(name, args);
+        _this0.applyAction(name, args);
       });
     }
   }, {
     key: "startLiveTable",
     value: function startLiveTable(e) {
-      var _this0 = this;
+      var _this1 = this;
       if (e && e.preventDefault) e.preventDefault();
       var state = this.state;
       var raw = state.pending ? state.pending.raw : SampleGame;
@@ -4115,7 +4203,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         code: (state.liveCode || '').trim().toUpperCase()
       }).then(function (body) {
         if (!body || !body.room) {
-          _this0.setState({
+          _this1.setState({
             liveError: body && body.error || 'could not open a table'
           });
           return;
@@ -4130,12 +4218,12 @@ var GameUI = /*#__PURE__*/function (_Component) {
           connected: false,
           roles: {}
         };
-        _this0.setState({
+        _this1.setState({
           live: live
         });
-        _this0.connectLive(live);
+        _this1.connectLive(live);
         var game = new game_GameState(parseGame(withMeta));
-        _this0.setState({
+        _this1.setState({
           game: game,
           showConfig: false,
           currentGameFile: state.pending ? state.pending.file : null,
@@ -4145,14 +4233,14 @@ var GameUI = /*#__PURE__*/function (_Component) {
             "for": questionIdentity(game)
           }
         }, function () {
-          return _this0.publishControl(game);
+          return _this1.publishControl(game);
         });
       });
     }
   }, {
     key: "joinLiveTable",
     value: function joinLiveTable(e) {
-      var _this1 = this;
+      var _this10 = this;
       if (e && e.preventDefault) e.preventDefault();
       var code = (this.state.liveJoinCode || '').trim().toUpperCase();
       if (!code) {
@@ -4168,7 +4256,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         room: code
       }).then(function (body) {
         if (!body || body.error || !body.ok) {
-          _this1.setState({
+          _this10.setState({
             liveError: body && body.error || 'No table with the code ' + code + '.'
           });
           return;
@@ -4176,22 +4264,22 @@ var GameUI = /*#__PURE__*/function (_Component) {
         var live = {
           room: code,
           id: null,
-          role: _this1.state.liveRole,
+          role: _this10.state.liveRole,
           controller: body.controller,
           gmRole: body.gmRole,
           host: false,
           connected: false,
           roles: body.roles || {}
         };
-        _this1.setState({
+        _this10.setState({
           live: live,
           showConfig: false,
           notice: {
             text: 'Joining table ' + code + '…',
-            "for": questionIdentity(_this1.state.game)
+            "for": questionIdentity(_this10.state.game)
           }
         });
-        _this1.connectLive(live);
+        _this10.connectLive(live);
       });
     }
   }, {
@@ -4306,7 +4394,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "renderLauncher",
     value: function renderLauncher() {
-      var _this10 = this;
+      var _this11 = this;
       var state = this.state;
       var games = state.games;
       var pendingName = state.pending ? state.pending.name : null;
@@ -4325,7 +4413,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           "data-file": g.file,
           "data-name": g.name,
           className: "list-group-item list-group-item-action".concat(pendingName === g.name ? ' active' : ''),
-          onClick: _this10.handlePickGame
+          onClick: _this11.handlePickGame
         }, g.name, g.description ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("small", {
           className: "d-block text-muted"
         }, g.description) : null);
@@ -4342,7 +4430,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           id: "stage-".concat(s),
           "data-stage": s,
           checked: choices.includes(s),
-          onChange: _this10.handleStageToggle
+          onChange: _this11.handleStageToggle
         }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
           className: "form-check-label",
           htmlFor: "stage-".concat(s)
@@ -4420,7 +4508,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           id: "skill-".concat(name),
           value: name,
           checked: state.skillChoice === name,
-          onChange: _this10.handleSkillChoice
+          onChange: _this11.handleSkillChoice
         }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
           className: "form-check-label",
           htmlFor: "skill-".concat(name)
@@ -4451,8 +4539,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 12:37"
-      }, "794ed1e")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 12:56"
+      }, "0f8c772")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4914,13 +5002,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "794ed1e" + ', built ' + "2026-12-20 12:37"
+        title: 'Build ' + "0f8c772" + ', built ' + "2026-12-20 12:56"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "794ed1e")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "0f8c772")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
