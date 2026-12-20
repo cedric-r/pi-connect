@@ -10,7 +10,7 @@ The site lives at **https://connect.raguenaud.org** and asks for a password the 
 
 | User | `connect` |
 | --- | --- |
-| Password | `raven-candle-sage-44` |
+| Password | the household’s own — the one Cedric gave you. It is not written down here: this repository is public. |
 
 If you ever land on a page that only says *401 Unauthorized*, the browser has forgotten the password: reload, or open the site in a private window to be asked again.
 

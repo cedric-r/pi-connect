@@ -98,3 +98,14 @@ long version of each.
 
 - The documentation was rewritten as Markdown — this changelog, the [README](README.md) and the
   `docs/` set — and the project was detached from upstream, with everything on `main`.
+
+## A password, in public
+
+- **The player manual carried the site's password, in a public repository, from `ab8ed24` until
+  20 December 2026** — and so did the two copies the build makes of it (`src/static/manual.html`,
+  `docs/manual.html`). It is out of the tree, the page is rebuilt and redeployed, and **the
+  password itself has been changed**: taking a leaked password out of the files is not enough once
+  it has been read. The manual now says the password is the household's own and is deliberately not
+  written down. A scan of the tree and the whole history found nothing else — no tokens, no keys.
+  The lesson is in the skill: when adding anything here, read it once as a stranger would, because
+  it goes on the internet.

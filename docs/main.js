@@ -4847,8 +4847,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 18:02"
-      }, "2141b52")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 18:21"
+      }, "b6dfc10-dirty")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -5349,13 +5349,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "2141b52" + ', built ' + "2026-12-20 18:02"
+        title: 'Build ' + "b6dfc10-dirty" + ', built ' + "2026-12-20 18:21"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "2141b52")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "b6dfc10-dirty")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
