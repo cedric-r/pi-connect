@@ -2549,6 +2549,8 @@ class GameState {
 	getBuzz(teamId) {
 		if (!this.isLeftRightEnabled())
 			return this;
+		if (teamId !== 0 && teamId !== 1)
+			return this;
 		return immutability_helper_default()()(this, {
 			turn: { $set: teamId },
 			substage: { $set: GameState.SUBSTAGE_BUZZED }
@@ -2557,11 +2559,28 @@ class GameState {
 	getChoose(index) {
 		// The chooser greys out the puzzles already played; this makes the
 		// greyed tile inert as well, so a round cannot be reopened by accident.
+		// A puzzle that is not there is inert too: a device asking for one is
+		// either out of step or trying it on, and either way the game must not
+		// walk into a position it cannot render.
 		if (this.chosen.includes(index))
+			return this;
+		if (!Number.isInteger(index) || index < 0 ||
+				index >= this.getPuzzleCount())
 			return this;
 		return this.getStartRound(index);
 	}
+
+	// How many puzzles the round being played actually has.
+	getPuzzleCount() {
+		const name = this.getStageName(this.stage);
+		return name ? (this.game[name] || []).length : 0;
+	}
 	getWallClick(index) {
+		// A wall is sixteen tiles. Anything else would be truncated into one of
+		// the four groups, so four clicks of the same wrong number would read as
+		// a group found.
+		if (!Number.isInteger(index) || index < 0 || index > 15)
+			return this;
 		if (this.wall.found.includes(Math.trunc(index / 4)))
 			return this;
 		if (this.wall.wrongGuessPenalty != null)
@@ -2767,6 +2786,104 @@ GameState.DEFAULT_SKILL = DEFAULT_SKILL;
 
 /* harmony default export */ const game_GameState = (GameState);
 
+;// ./src/js/game/ParseGame.js
+
+
+// A game file becomes the object the state machine plays. It lives here rather
+// than beside the launcher because the relay needs it too.
+function parseGame(jsonData) {
+	return new GameData(jsonData);
+}
+
+;// ./src/js/game/Actions.js
+
+
+
+// One place where a move becomes the next position, so the browser and the relay
+// can never disagree about what a move means.
+//
+// Returns { game, verdict, known }. `known` is false for an action this build
+// does not implement. `verdict` is set only for the moves that are *judged*
+// rather than mechanical — a typed answer, or naming the connection behind a
+// wall group — and it is worked out from the position *before* the move, so the
+// caller can show what was scored.
+//
+// A caller may pass a verdict in (args[1], args[2]) to use that instead of
+// grading locally. The relay does exactly that after grading for itself, so
+// every device marks an answer the same way — and a device that sends a verdict
+// of its own cannot make anyone else believe it.
+function Actions_applyAction(game, name, args) {
+	args = args || [];
+	let next = null;
+	let verdict = null;
+	switch (name) {
+		case 'choose': next = game.getChoose(args[0]); break;
+		case 'correct': next = game.getCorrect(); break;
+		case 'wrong': next = game.getWrong(); break;
+		case 'next': next = game.getNext(); break;
+		case 'prev': next = game.getPrev(); break;
+		case 'back': next = game.getBack(); break;
+		case 'turn': next = game.getTurn(); break;
+		case 'reveal': next = game.getReveal(); break;
+		case 'buzz': next = game.getBuzz(args[0]); break;
+		case 'wallClick': next = game.getWallClick(args[0]); break;
+		case 'startTimer': next = game.getStartTimer(); break;
+		case 'stopTimer': next = game.getStopTimer(); break;
+		case 'resetTimer': next = game.getResetTimer(); break;
+		case 'timer': next = game.getChangeTimer(String(args[0])); break;
+		case 'skipConnection': next = game.getWallConnectionSkip(); break;
+		case 'answer': {
+			const given = String(args[0] == null ? '' : args[0]);
+			verdict = judgeAnswer(game, given,
+				typeof args[1] == 'boolean' ? args[1] : null);
+			next = verdict.ok ? game.getCorrect() : game.getWrong();
+			break;
+		}
+		case 'connection': {
+			const given = String(args[0] == null ? '' : args[0]);
+			verdict = judgeConnection(game, given,
+				typeof args[1] == 'boolean' ? args[1] : null);
+			next = game.getWallConnectionCheck(given);
+			break;
+		}
+		default:
+			return { game: game, verdict: null, known: false };
+	}
+	return { game: next, verdict: verdict, known: true };
+}
+
+// What a typed answer is worth, and what to say about it. The points are read
+// from the clue in front of the team, before marking — marking jumps the clue
+// index to the end of the puzzle.
+function judgeAnswer(game, given, forced) {
+	const ok = (forced == null) ?
+		game_GameState.IsAnswerAcceptable(given, game.getCurrentAnswers()) : forced;
+	const points = game.isConnectionsTypeStage() ?
+		game_Mechanics.IndexToPoints(game.clueIndex) : 1;
+	const twoTeams = game.getNumTeams() > 1;
+	const passes = twoTeams && (
+		game.substage == game_GameState.SUBSTAGE_MAIN ||
+		game.substage == game_GameState.SUBSTAGE_BUZZED);
+	const message = ok ?
+		`Correct — ${points} point${points == 1 ? '' : 's'}.`
+		: passes ? 'Not it — over to the other team.' : 'Not it.';
+	return { ok: ok, message: message, given: given };
+}
+
+// Naming the connection behind a wall group is a bonus, not the group itself.
+function judgeConnection(game, given, forced) {
+	const answers = game.getWallConnectionAnswers();
+	const ok = (forced == null) ?
+		game_GameState.IsAnswerAcceptable(given, answers) : forced;
+	const bonus = game.getWallConnectionBonus();
+	const message = ok ?
+		`Correct — ${bonus} bonus point${bonus == 1 ? '' : 's'}.`
+		: `Not it — it was: ${answers[0]}`;
+	return { ok: ok, message: message, given: given };
+}
+
+/* harmony default export */ const Actions = ((/* unused pure expression or super */ null && (Actions_applyAction)));
+
 ;// ./src/js/game/SampleGame.js
 function makeSampleGame() {
 	const res = {
@@ -2858,6 +2975,8 @@ function Main_setPrototypeOf(t, e) { return Main_setPrototypeOf = Object.setProt
 
 
 
+
+
 var Main_BUZZ_TEST_TIMEOUT = (/* unused pure expression or super */ null && (0.2 * 1000));
 var STAGE_LABELS = {
   connections: 'Connections',
@@ -2865,9 +2984,6 @@ var STAGE_LABELS = {
   wall: 'Wall',
   vowels: 'Vowels'
 };
-function parseGame(jsonData) {
-  return new GameData(jsonData);
-}
 
 // Accept singular or plural round names wherever a stage is named.
 function normaliseStage(name) {
@@ -3279,22 +3395,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
       // On the wall the box is asking for the connection behind a group that
       // has just been resolved, and the reward is a bonus rather than the
       // points for the tiles.
+      // The text goes to the judge; it decides, and at a table the relay
+      // decides for everyone, so no device can mark its own answer right.
       if (game.stage == game_GameState.STAGE_WALL) {
-        var answers = game.getWallConnectionAnswers();
-        var _ok = game_GameState.IsAnswerAcceptable(given, answers);
-        var bonus = game.getWallConnectionBonus();
-        var _message = _ok ? "Correct \u2014 ".concat(bonus, " bonus point").concat(bonus == 1 ? '' : 's', ".") : "Not it \u2014 it was: ".concat(answers[0]);
-        this.play('connection', [given, _ok, _message]);
+        this.play('connection', [given]);
         return;
       }
-      var ok = game_GameState.IsAnswerAcceptable(given, game.getCurrentAnswers());
-      // What the clue in front of them was worth — read before marking, which
-      // jumps the clue index to the end of the puzzle.
-      var points = game.isConnectionsTypeStage() ? game_Mechanics.IndexToPoints(game.clueIndex) : 1;
-      var twoTeams = game.getNumTeams() > 1;
-      var passes = twoTeams && (game.substage == game_GameState.SUBSTAGE_MAIN || game.substage == game_GameState.SUBSTAGE_BUZZED);
-      var message = ok ? "Correct \u2014 ".concat(points, " point").concat(points == 1 ? '' : 's', ".") : passes ? 'Not it — over to the other team.' : 'Not it.';
-      this.play('answer', [given, ok, message]);
+      this.play('answer', [given]);
     }
   }, {
     key: "handleUrlChange",
@@ -3813,6 +3920,25 @@ var GameUI = /*#__PURE__*/function (_Component) {
         var data = JSON.parse(e.data);
         _this7.applyAction(data.action, data.args);
       });
+      // The relay replays the moves already played, so a device that joins in
+      // the middle of a game arrives in step instead of at the beginning. The
+      // host is already playing it and must not apply them twice.
+      source.addEventListener('replay', function (e) {
+        if (_this7.state.live && _this7.state.live.host) return;
+        var data = JSON.parse(e.data);
+        var _iterator3 = Main_createForOfIteratorHelper(data.actions || []),
+          _step3;
+        try {
+          for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
+            var move = _step3.value;
+            _this7.applyAction(move.action, move.args);
+          }
+        } catch (err) {
+          _iterator3.e(err);
+        } finally {
+          _iterator3.f();
+        }
+      });
       source.addEventListener('refused', function (e) {
         var message = 'The table turned you away.';
         try {
@@ -3882,7 +4008,11 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var live = this.state.live;
       if (!live || !live.host || !live.connected) return;
       var g = game || this.state.game;
-      var want = g.getNumTeams() > 1 ? g.turn === 0 ? 'team0' : 'team1' : live.gmRole || 'gm';
+      // Two teams take it in turns, so the controls follow the turn. A one-team
+      // game has no turn to follow: the game master holds them if there is one,
+      // otherwise the team playing does. Pinning them to a bare 'gm' seat left a
+      // one-team table with controls nobody could hold.
+      var want = g.getNumTeams() > 1 ? g.turn === 0 ? 'team0' : 'team1' : live.gmRole || 'team0';
       if (want === live.controller) return;
       this.livePost('/live/control', {
         room: live.room,
@@ -3909,96 +4039,24 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "applyAction",
     value: function applyAction(name, args) {
-      args = args || [];
-      var game = this.state.game;
-      var next = null;
-      switch (name) {
-        case 'choose':
-          next = game.getChoose(args[0]);
-          break;
-        case 'correct':
-          next = game.getCorrect();
-          break;
-        case 'wrong':
-          next = game.getWrong();
-          break;
-        case 'next':
-          next = game.getNext();
-          break;
-        case 'prev':
-          next = game.getPrev();
-          break;
-        case 'back':
-          next = game.getBack();
-          break;
-        case 'turn':
-          next = game.getTurn();
-          break;
-        case 'reveal':
-          next = game.getReveal();
-          break;
-        case 'buzz':
-          next = game.getBuzz(args[0]);
-          break;
-        case 'wallClick':
-          next = game.getWallClick(args[0]);
-          break;
-        case 'startTimer':
-          next = game.getStartTimer();
-          break;
-        case 'stopTimer':
-          next = game.getStopTimer();
-          break;
-        case 'resetTimer':
-          next = game.getResetTimer();
-          break;
-        case 'timer':
-          next = game.getChangeTimer(String(args[0]));
-          break;
-        case 'skipConnection':
-          next = game.getWallConnectionSkip();
-          break;
-        case 'answer':
-          {
-            var ok = args[1],
-              message = args[2];
-            next = ok ? game.getCorrect() : game.getWrong();
-            this.setState({
-              game: next,
-              answerText: '',
-              answerVerdict: {
-                ok: ok,
-                message: message,
-                "for": questionIdentity(next)
-              }
-            });
-            this.publishControl(next);
-            return;
-          }
-        case 'connection':
-          {
-            var _ok2 = args[1],
-              _message2 = args[2];
-            next = game.getWallConnectionCheck(String(args[0]));
-            this.setState({
-              game: next,
-              answerText: '',
-              answerVerdict: {
-                ok: _ok2,
-                message: _message2,
-                "for": questionIdentity(next)
-              }
-            });
-            this.publishControl(next);
-            return;
-          }
-        default:
-          return;
+      // One move, one meaning: the switch lives in game/Actions.js, which the
+      // relay imports too. A judged move carries a verdict — the relay's, when
+      // there is a table, because it grades for itself.
+      var result = Actions_applyAction(this.state.game, name, args || []);
+      if (!result.known) return;
+      var next = {
+        game: result.game
+      };
+      if (result.verdict) {
+        next.answerText = '';
+        next.answerVerdict = {
+          ok: result.verdict.ok,
+          message: result.verdict.message,
+          "for": questionIdentity(result.game)
+        };
       }
-      this.setState({
-        game: next
-      });
-      this.publishControl(next);
+      this.setState(next);
+      this.publishControl(result.game);
     }
 
     // Every control does the same two things: work out the next state, and — at a
@@ -4040,11 +4098,19 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var state = this.state;
       var raw = state.pending ? state.pending.raw : SampleGame;
       var shared = this.sharedGame(raw);
+      // The relay plays the game it is given, so give it the same one this
+      // device will play: the launcher's stages, teams, skill and game-master
+      // choice folded in, not the bare file.
+      var available = new game_GameState(parseGame(shared)).getEnabledStages().map(function (s) {
+        return s.name;
+      });
+      var stages = state.stageChoices && state.stageChoices.length > 0 && state.stageChoices.length < available.length ? state.stageChoices : null;
+      var withMeta = applyLauncherSettings(shared, stages, state.teamChoice, state.skillChoice, state.gmChoice);
       this.setState({
         liveError: null
       });
       this.livePost('/live/create', {
-        game: shared,
+        game: withMeta,
         role: state.liveRole,
         code: (state.liveCode || '').trim().toUpperCase()
       }).then(function (body) {
@@ -4068,11 +4134,6 @@ var GameUI = /*#__PURE__*/function (_Component) {
           live: live
         });
         _this0.connectLive(live);
-        var available = new game_GameState(parseGame(shared)).getEnabledStages().map(function (s) {
-          return s.name;
-        });
-        var stages = state.stageChoices && state.stageChoices.length > 0 && state.stageChoices.length < available.length ? state.stageChoices : null;
-        var withMeta = applyLauncherSettings(shared, stages, state.teamChoice, state.skillChoice, state.gmChoice);
         var game = new game_GameState(parseGame(withMeta));
         _this0.setState({
           game: game,
@@ -4390,8 +4451,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 12:29"
-      }, "25fd801")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 12:36"
+      }, "ae29d0c")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4853,13 +4914,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "25fd801" + ', built ' + "2026-12-20 12:29"
+        title: 'Build ' + "ae29d0c" + ', built ' + "2026-12-20 12:36"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "25fd801")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "ae29d0c")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
