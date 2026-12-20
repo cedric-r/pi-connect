@@ -1,68 +1,87 @@
-A game engine to run Only Connect games. Very much inspired by, but not affiliated with Only Connect. This is not intended to be an exact replica of Only Connect, but a simple framework to host games in a party-like setting.
+# Pi Connect — the house copy
 
-Check it out at [https://krawthekrow.github.io/pi-connect/](https://krawthekrow.github.io/pi-connect/)! You do not need to fork this repository to use it. It starts out with no game data loaded, so you will need to use [pi-connect-maker](https://github.com/krawthekrow/pi-connect-maker) to generate the game configuration file and upload it through the config interface.
+A browser game engine for the *Only Connect* rounds, and the copy that runs the household's games
+at **[connect.raguenaud.org](https://connect.raguenaud.org)**.
 
-Documentation
-=============
+Four rounds — **Connections**, **Sequences**, the **Wall** and **Missing Vowels** — played by one
+team solving the puzzles or two teams head to head, on one device or on two at the same table.
+A game is a plain JSON file: write it, publish it, send the link. No rebuild.
 
-Load a game config file (`out.json` from pi-connect-maker) in the config interface (click "Config"), and press "Done" to start the game. If you hit the button in error, you can hit "Done" to cancel. I haven't figured out how to make the modal close when you click outside of it, so please let me know if you know how to do it.
+> **This copy has left home.** It began as
+> [krawthekrow/pi-connect](https://github.com/krawthekrow/pi-connect), which has not been touched
+> since 2024 and whose maintainer has long since moved on. Nothing here is sent upstream, and the
+> code is MIT as upstream's was. What follows is what this copy adds.
 
-General controls:
+## What this copy adds
 
-- Team names: You can edit them. This does not affect anything in the game.
-- Scores: You can edit them, in case something goes wrong.
-- Timer: You can edit it, but only if it isn't running (click "Stop"). The timer only supports periods up to `9:59`, and must be in the form `m:ss`.
-	- "Start"/"Stop": Starts or stops the timer.
-	- "Reset": Resets the timer to the default value for that stage (40 seconds for connections/sequences, 2.5 minutes for the wall, 1.5 minutes for vowels).
-- "Prev"/"Next": In the selection menu, changes which stage you're in. In a puzzle, changes which clue you're at.
-	- When solving a wall, this reveals the solved wall, and advances to the substage where the team guesses the connections.
-- "Back": Returns to the selection menu. In the vowels stage, goes back to the wall selection menu.
-- "Config": Opens the config interface, where you can load a new game. Click "Done" to exit.
-	- You can also perform a coin toss here to decide who goes first. It does not affect anything in the game.
-	- See the Buzzers section for information on connecting buzzers. The buzzer indicator in the config panel will flash when a buzz is detected. Click on the indicator to change which team is registered to each buzzer.
-- "Turn": Change which team's turn it is.
-- "Reveal": Reveals or un-reveals the solution to the current puzzle. This does not affect any scores.
+| | |
+|---|---|
+| **The household's way of playing** | Automatic by default (no game master needed), a right answer returns to the board by itself, every round starts with Team 1, and the wall is one team's from its first tile to its last bonus. |
+| **Typed answers** | Connections, sequences and vowels can be answered by typing instead of by ear, and the answer is graded in free English — filler dropped, order ignored, `accepts` lists for other wordings. |
+| **Skill levels** | `easy` / `standard` / `hard` name a bundle of wall clock, wrong guesses allowed, and whether Reveal may finish a wall. |
+| **A live table** | Two devices, one game, in real time. The **table** holds the game and enforces the rules: a move that is illegal is refused and never reaches the other screen, and grading is done by the table, so no device can mark its own work right. |
+| **Missing Vowels, properly** | Two teams racing on one clock: a named buzzer on each device, a question that ends by itself when it is marked, one 2:30 clock for the whole round, and the round ending when the clock does. |
+| **Running totals** | The points carry from one game into the next, so the number on screen is the whole sitting. |
+| **A manual** | [documentation/manual.md](documentation/manual.md), rendered into the app as *How to play* — every button, every round, and what happens at the end. |
+| **Publishing without a rebuild** | `tools/publish-game.sh` drops a game into `games/published/` on the server, and the launcher picks it up. |
+| **A build stamp** | Every build names the commit it came from, shown beside the title and in the launcher. Two devices showing the same stamp are running the same code — the fastest way to kill "it works on the desktop but not the phone". |
 
-Buzzers
--------
+## Documentation
 
-Game controllers can be used as buzzers. Controllers are automatically detected when they are plugged in. If the controller is already plugged in when you open the app, press a button on the controller to allow the app to detect it. If your controller is still not getting detected, make sure you don't have any other tabs open that also use the controller. Another thing you could try is to unplug the controller and plug it back in.
+| | |
+|---|---|
+| [documentation/manual.md](documentation/manual.md) | **How to play** — the player's manual, the same text the app serves at `/manual.html` |
+| [documentation/games.md](documentation/games.md) | Writing a game: the spec format, the traps, and publishing it |
+| [documentation/live-table.md](documentation/live-table.md) | Two devices at one table: the relay, the seats, and what the table enforces |
+| [documentation/architecture.md](documentation/architecture.md) | How it works: the game state machine, the shared modules, the protocol |
+| [documentation/development.md](documentation/development.md) | Building, testing, deploying, and the traps that cost the most time |
+| [CHANGELOG.md](CHANGELOG.md) | What this copy changed, and why |
 
-A buzz is fired when any button is pressed or unpressed, or any axis is moved.
+## Quick start
 
-Buzzers only affect the vowels round, since there is no need to settle "who buzzed first" disputes in other rounds, and something like clapping would suffice.
+```bash
+npm install
+npm run build          # writes the site into docs/
+npx http-server docs   # or any static server — the app is plain files
+```
 
-Connections and Sequences
--------------------------
+Open it, press **Config** in the launcher, and pick a game. The two games in `games/` are the
+sample wall and the practice game; `tools/publish-game.sh` adds more without a rebuild.
 
-During a Connections or Sequences puzzle, press "Next" to show the next clue. Nothing happens when the timer expires, so it is up to you to decide how to use it. The timer has expired only if it is red, so you can, for instance, allow the team to click the "Stop" button to buzz, and allow the guess only if the timer is not red.
+The relay (the live table) is a second bundle:
 
-If the team guesses correctly, hit the tick ("Correct") button. This gives the team the points and immediately reveals the solution, so don't click it until you are fine with the teams seeing the solution.
+```bash
+npx webpack --config webpack.relay.js   # writes build-relay/relay.cjs
+node build-relay/relay.cjs              # listens on 127.0.0.1:8130
+```
 
-If you hit the cross ("Wrong") button, it goes to the other team to guess for one point, and all the clues are revealed. Hitting either the "Correct" or "Wrong" button will then reveal the solution, so once again be sure that you are fine with the teams seeing the solution.
+## Deploying
 
-For music puzzles, the music plays only as long as the timer is running. If the timer expires and you want to play the music, you can reset and start the timer again.
+The site is static files plus one Node service, both on vps4:
 
-Walls
------
+```bash
+bash deploy/deploy.sh        # build → /var/www/connect.raguenaud.org, with cache headers
+bash deploy/deploy-live.sh   # bundle the relay → /opt/connect-live, restart connect-live.service
+```
 
-The walls work just like in Only Connect. Players can try as many times as they like to guess the first two groups, and then they only have three tries to guess the last two. Once the timer expires or three guesses are made for the second-last group, the team is no longer allowed to make guesses.
+`deploy.sh` is for the app, `deploy-live.sh` only for the relay. Both are idempotent, and both are
+covered in [documentation/development.md](documentation/development.md) along with the vhost and the password file.
 
-If the team is unable to complete the wall, press "Next" to reveal the groups. The teams will then be invited to guess the connections. If the team gets all the groups right, they will be invited to guess the connections immediately.
+## Layout
 
-When guessing connections, hit tick ("Correct") or cross ("Wrong") if the team guesses correctly or wrongly. This immediately reveals the answer, so if for example you want to give the other team an opportunity to guess, do not hit those buttons until you are fine with the teams seeing the solution.
+```
+src/js/game/          the engine — GameState, Actions, GameData, Mechanics, TimerUI
+src/js/components/    the interface — Main (launcher, board, live client), and one panel per round
+src/static/           manual.html, the fonts, and anything else served beside the bundle
+live/relay.mjs        the live table's authority, bundled into build-relay/relay.cjs
+games/                the bundled games, and games/published/ for the ones published on the server
+tools/                publish-game.sh, and build-manual.mjs (documentation/manual.md → the page the app serves)
+deploy/               the deploy scripts and the Apache vhosts
+documentation/        the prose: the manual, and the notes on games, the live table, the design and the build
+docs/                 the built site — webpack's output, wiped and rebuilt on every build
+```
 
-Then, click "Next" to go to the next group. If you accidentally click "Next" multiple times, you can click "Prev" to go back.
+## Licence
 
-If a team finds all the groups and gets all the connections right, they will be awarded two extra points, just as in Only Connect.
-
-Vowels
-------
-
-For each category, the category is shown first, followed by the clues. Press "Next" to advance through the clues.
-
-The timer does nothing. You are free to ignore it or use it. In a party setting, you probably want to go through all the vowels questions instead of stopping at a particular time, so you probably want to ignore it.
-
-Hit the left or right arrow button when a team buzzes in. If the left team buzzes in, hit the left arrow, and if the right team buzzes in, hit the right arrow. Then, hit the "Correct" or "Wrong" button depending on if they get it right. If you hit the "Correct" button, the solution is immediately shown, so don't hit it until you're fine with the teams seeing the solution.
-
-If you hit the "Wrong" button, the guessing team loses a point and other team gets to guess. If they guess correctly, hit the "Correct" button to give them a point, and hit the "Wrong" button otherwise. Either button immediately reveals the solution, so once again don't hit them until you're fine with the teams seeing the solution.
+MIT, as upstream's was. The engine is krawthekrow's work; everything described above as *this copy*
+was added here.

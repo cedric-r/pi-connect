@@ -1,13 +1,15 @@
 {
   "name": "pi-connect",
-  "version": "0.1.0",
-  "description": "Host your own Only Connect game!",
+  "version": "1.0.0",
+  "description": "An Only Connect game engine — the house copy that runs at connect.raguenaud.org",
   "main": "src/index.js",
   "scripts": {
     "start": "webpack-dev-server --open --mode development",
-    "build": "webpack --mode production"
+    "build": "node tools/build-manual.mjs && webpack --mode production",
+    "build:relay": "webpack --config webpack.relay.js",
+    "manual": "node tools/build-manual.mjs"
   },
-  "author": "krawthekrow",
+  "author": "Cedric Raguenaud",
   "license": "MIT",
   "dependencies": {
     "immutability-helper": "^3.1.1"
@@ -21,6 +23,7 @@
     "file-loader": "^6.2.0",
     "html-loader": "^4.2.0",
     "html-webpack-plugin": "^5.5.1",
+    "marked": "^18.4.2",
     "prop-types": "^15.8.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
@@ -28,5 +31,8 @@
     "webpack-cli": "^5.0.2",
     "webpack-dev-server": "^4.13.3"
   },
-  "repository": "git@github.com:krawthekrow/pi-connect.git"
+  "repository": "https://github.com/cedric-r/pi-connect.git",
+  "contributors": [
+    "krawthekrow — the upstream engine this began as"
+  ]
 }
