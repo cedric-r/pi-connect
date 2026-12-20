@@ -2311,10 +2311,13 @@ function checkGame(game) {
 		errors.push('the game has no rounds at all');
 
 	// The last word belongs to the app: if its own parser will not build the
-	// game, nothing else matters.
+	// game, nothing else matters. It is handed a copy, because parsing a game
+	// is not a read — the parser shuffles the rounds and turns every tile into
+	// a TileData object, in place — and the game that gets written is the one
+	// that was validated.
 	if (errors.length === 0) {
 		try {
-			const state = new game_GameState(parseGame(game));
+			const state = new game_GameState(parseGame(JSON.parse(JSON.stringify(game))));
 			const stages = state.getEnabledStages();
 			if (stages.length === 0)
 				errors.push('none of the rounds in this game can be played');
