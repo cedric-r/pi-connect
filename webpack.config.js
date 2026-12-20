@@ -41,6 +41,15 @@ module.exports = {
 		})] : [])
 	],
 	devtool: 'source-map',
+	optimization: {
+		// Do NOT turn this back on without testing the built page in a real browser.
+		// With this toolchain (webpack 5.114 + react-dom 18.3.1) the production
+		// minimiser emits a bundle whose ReactDOM.render mounts a root and then
+		// renders nothing — no exception, no console output, just an empty page.
+		// react-dom ships its own pre-minified production build, so skipping the
+		// minimiser costs very little.
+		minimize: false
+	},
 	output: {
 		path: path.resolve(__dirname, './docs'),
 		clean: true

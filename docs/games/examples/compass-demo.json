@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "stages": ["wall"],
+    "teams": 1,
+    "wallsTimeLimit": 150000
+  },
+  "walls": [
+    {
+      "groups": [
+        { "solution": "Points of the compass", "data": ["NORTH", "SOUTH", "EAST", "WEST"] },
+        { "solution": "The four gospels", "data": ["MATTHEW", "MARK", "LUKE", "JOHN"] },
+        { "solution": "Hogwarts houses", "data": ["GRYFFINDOR", "SLYTHERIN", "HUFFLEPUFF", "RAVENCLAW"] },
+        { "solution": "Horsemen of the Apocalypse", "data": ["CONQUEST", "WAR", "FAMINE", "DEATH"] }
+      ]
+    }
+  ]
+}

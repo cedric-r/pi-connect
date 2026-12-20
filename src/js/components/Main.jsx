@@ -144,24 +144,26 @@ class GameUI extends Component {
 
 	// ---------------------------------------------------------------- launcher
 
+	// Games shipped with the app live in games/index.json; games added later (by an
+	// agent running tools/publish-game.sh) live in games/published/index.json. Both
+	// are merged so a published game shows up without rebuilding the site.
 	loadGameIndex() {
-		fetch('games/index.json', { cache: 'no-store' })
-			.then((resp) => (resp.ok ? resp.json() : Promise.reject(
-				new Error(`HTTP ${resp.status}`))))
-			.then((list) => {
-				if (!Array.isArray(list) || list.length === 0)
+		const sources = ['games/index.json', 'games/published/index.json'];
+		Promise.all(sources.map((url) => fetch(url, { cache: 'no-store' })
+			.then((resp) => (resp.ok ? resp.json() : []))
+			.catch(() => [])))
+			.then((lists) => {
+				const list = [].concat(...lists)
+					.filter((g) => g && g.file);
+				if (list.length === 0) {
+					this.setState((state) => (
+						state.pending ? null : this.pendingFromRaw(SAMPLE_GAME, 'Sample game')
+					));
 					return;
+				}
 				this.setState({ games: list });
-				// A ?game= deep link wins over the first bundled game.
 				if (!(this.deepLink && this.deepLink.game))
 					this.loadGameRaw(list[0].file, list[0].name);
-			})
-			.catch(() => {
-				// No bundled games (or opened straight from disk) — the sample
-				// game is still playable.
-				this.setState((state) => (
-					state.pending ? null : this.pendingFromRaw(SAMPLE_GAME, 'Sample game')
-				));
 			});
 	}
 
