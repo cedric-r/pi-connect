@@ -4549,8 +4549,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 13:05"
-      }, "e65e437")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 13:07"
+      }, "48676f4")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4908,7 +4908,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var answerBar = answerBox == null && this.state.answerVerdict == null ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row no-gutters align-items-center mb-2"
       }, answerBox, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-        className: "col-auto ml-3 text-left",
+        className: "col-auto ml-3 text-left answer-verdict",
         style: {
           minWidth: '170px'
         }
@@ -5012,13 +5012,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "e65e437" + ', built ' + "2026-12-20 13:05"
+        title: 'Build ' + "48676f4" + ', built ' + "2026-12-20 13:07"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "e65e437")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "48676f4")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
