@@ -416,8 +416,26 @@ function checkGame(game) {
 				groups.forEach((group, g) => {
 					if (!group || typeof group !== 'object')
 						return errors.push(where + ' group ' + (g + 1) + ' is not an object');
-					if (!String(group.solution == null ? '' : group.solution).trim())
+					const category = String(group.solution == null ? ''
+						: group.solution).trim();
+					if (!category)
 						errors.push(where + ' group ' + (g + 1) + ' has no category');
+					else {
+						// A wall asks the player to *say* the connection, so it
+						// has to be something that can be said. A sentence
+						// cannot: the player covers too little of it, and the
+						// answer is refused however right it is. The app's own
+						// idea of a meaning-bearing word decides, so articles
+						// and prepositions do not count against it.
+						const words = GameState.AnswerTokens(category);
+						if (words.length > 5)
+							warnings.push(where + ' group ' + (g + 1) + ': the category is ' +
+								words.length + ' words long and reads like a sentence, but ' +
+								'the wall asks the player to say it. Keep the category a ' +
+								'phrase — the show\u2019s own are two to four words — and put ' +
+								'the longer wording, and any other wording a player might ' +
+								'reach for, in an "accepts" list.');
+					}
 					if (!Array.isArray(group.data) || group.data.length !== 4)
 						return errors.push(where + ' group ' + (g + 1) +
 							' needs exactly 4 tiles');

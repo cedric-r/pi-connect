@@ -758,6 +758,36 @@ class GameUI extends Component {
 	// the sitting's total, which is every game played so far. This is the end
 	// of the game and nothing follows it — no next game, by itself or on a
 	// button. The launcher (Config) is how another game is chosen.
+	// The end of a game that is only the wall. The wall is still on screen —
+	// that is where the four groups are explained — so the totals go
+	// underneath it rather than in place of it.
+	renderWallDone() {
+		const game = this.state.game;
+		const running = game.getRunningTotals();
+		const carried = game.getCarriedTotals();
+		const anyCarried = carried[0] != 0 || carried[1] != 0;
+		const numTeams = game.getNumTeams();
+		const scores = [];
+		for (let i = 0; i < numTeams; i++)
+			scores.push(`${game.teams[i].name} ${running[i]}`);
+		return (
+			<div className="row" key="wallDone">
+				<div className="col text-muted">
+					<h5 className="mb-0">
+						That&rsquo;s the game &mdash; {scores.join(', ')}
+						{anyCarried ? ', every wall played added up' : ''}.
+					</h5>
+					<p className="mb-0">
+						<small>
+							<strong>Config</strong> opens the launcher when you
+							want another wall, and <strong>Scores</strong> shows
+							what each group was worth.
+						</small>
+					</p>
+				</div>
+			</div>
+		);
+	}
 	renderFinalScores() {
 		const game = this.state.game;
 		const totals = game.getTotals();
@@ -1656,15 +1686,32 @@ class GameUI extends Component {
 			: stage == GameState.STAGE_SEQUENCES ? game.game.sequences.length
 			: game.game.walls.length
 		);
+		// The group whose connection is being asked for, if any. That is the
+		// row the wall rings, so the question and the four tiles it is about
+		// are seen together.
+		const pendingWallGroup = (stage == GameState.STAGE_WALL) ?
+			game.getPendingWallGroup() : null;
+		const wallRowIndex = (pendingWallGroup != null &&
+				game.wall.found.length == 4) ?
+			game.wall.found.indexOf(pendingWallGroup) : game.clueIndex;
 		// A game that ends at its chooser hands over by itself; a game that
 		// ends on the vowels board stops there, and the scores are the board.
+		// A game that is only the wall is the third case: the wall stays,
+		// because the four groups are explained on it, and the totals go under
+		// it (renderWallDone) instead of taking it away.
+		const wallAsks = (stage == GameState.STAGE_WALL) &&
+			game.isWallAsking();
 		const showFinalScores = game.isGameComplete() &&
-			substage != GameState.SUBSTAGE_CHOOSE;
-		const panel = showFinalScores ? this.renderFinalScores() :
-			(substage == GameState.SUBSTAGE_CHOOSE) ?
+			substage != GameState.SUBSTAGE_CHOOSE && !wallAsks;
+		const wallEndsTheGame = game.endsOnTheWall();
+		const panel = (substage == GameState.SUBSTAGE_CHOOSE) ?
 				<ChoosePanel numChoices={numPanelChoices} chosen={game.chosen} header={chooseHeader} onClick={this.handleChooseClick} />
 			: (stage == GameState.STAGE_WALL) ?
-				<WallPanel data={game.game.walls[game.puzzleIndex]} index={game.clueIndex} progressVal={progressVal} isRevealed={game.isRevealed} strikes={game.wall.strikes} lives={skill.lives} livesFrom={skill.livesFrom} skillLabel={skill.label} lifeToken={game.game.meta.wallLifeToken} selected={game.wall.selected} found={game.wall.found} onClick={this.handleWallClick} />
+				[
+					<WallPanel key="wall" data={game.game.walls[game.puzzleIndex]} index={wallRowIndex} progressVal={progressVal} isRevealed={game.isRevealed} strikes={game.wall.strikes} lives={skill.lives} livesFrom={skill.livesFrom} skillLabel={skill.label} lifeToken={game.game.meta.wallLifeToken} selected={game.wall.selected} found={game.wall.found} asked={game.wall.askedConnections} onClick={this.handleWallClick} />,
+					(wallEndsTheGame ? this.renderWallDone() : null)
+				]
+			: showFinalScores ? this.renderFinalScores()
 			: (this.state.game.isConnectionsTypeStage()) ?
 				<ConnectionsPanel data={(stage == GameState.STAGE_CONNECTIONS) ? game.game.connections[game.puzzleIndex] : game.game.sequences[game.puzzleIndex]} index={game.clueIndex} progressVal={progressVal} isRevealed={game.isRevealed} isActive={isActive} />
 			: (stage == GameState.STAGE_VOWELS) ?
@@ -1736,7 +1783,7 @@ class GameUI extends Component {
 				<div className="col">
 					<input type="text" className="form-control"
 						placeholder={isWallConnection ?
-							'Name the connection, then press Enter or Check' :
+							'Name the connection — a few words, then Enter or Check' :
 							'Type the answer, then press Enter or Check'}
 						value={this.state.answerText}
 						readOnly={eitherBlocked}

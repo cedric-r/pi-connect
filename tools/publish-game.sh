@@ -158,6 +158,16 @@ for i, w in enumerate(d.get('walls') or []):
     for g in groups:
         if len(g.get('data') or []) != 4:
             sys.exit("wall %d group '%s' is not 4 tiles" % (i + 1, g.get('solution')))
+        # A wall asks the player to *say* the connection, so it has to be a
+        # phrase. A sentence cannot be said: the player covers too little of
+        # it and the answer is refused however right it is. (The publishing
+        # API counts meaning-bearing words; here a plain count will do.)
+        category = str(g.get('solution') or '').strip()
+        if len(category.split()) > 6:
+            print("warning: wall %d group %r reads like a sentence. Keep the category "
+                  "a phrase — the show's own are two to four words — and put the "
+                  "longer wording, and any other wording a player might reach for, "
+                  "in an 'accepts' list." % (i + 1, category))
 for name in ('connections', 'sequences'):
     for p in (d.get(name) or []):
         if len(p.get('data') or []) != 4:

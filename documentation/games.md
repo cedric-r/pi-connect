@@ -90,6 +90,15 @@ A group's `solution` is the connection behind it, which is worth the bonus point
 over. Each group must be **exact and exclusive**: check the whole domain for a fifth candidate
 before committing a rule, or the wall has two right answers.
 
+**A group's `solution` is a phrase, not a sentence.** The player has to *say* it, and the answer is
+marked on the words they used. "The heist episodes whose titles carry no number" is a sentence
+nobody can be expected to reproduce, and a player who says "heist episodes" has covered too little
+of it to be taken — which is what makes naming a connection feel impossible. Keep it to the two to
+four words the show's own walls use ("Heist episodes with no number", "Production companies") and
+put the longer wording, and every other wording a player might reach for, in `accepts`, which is
+checked alongside the solution. `tools/publish-game.sh` warns when a category reads like a
+sentence, and so does the publishing API.
+
 ### Missing Vowels
 
 A category is announced, then a run of consonants with the vowels taken out, and the team says the

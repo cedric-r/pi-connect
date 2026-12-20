@@ -785,6 +785,20 @@ class GameState {
 		return this.isStageTimeUp() ||
 			this.getPlayedCount(stage) >= stage.count;
 	}
+	// The wall still has a connection to ask for: a resolved group whose
+	// connection has not been named or passed on yet.
+	isWallAsking() {
+		return this.getPendingWallGroup() != null;
+	}
+	// The board a game ends on. A game that is only the wall ends on the
+	// wall, because that is where its four groups are explained — one by one,
+	// as their connections are named — so the wall must not be taken away at
+	// the moment the last group lands. Every other game ends on the scores.
+	endsOnTheWall() {
+		return this.stage == GameState.STAGE_WALL &&
+			this.substage != GameState.SUBSTAGE_CHOOSE &&
+			this.isGameComplete() && !this.isWallAsking();
+	}
 	// The puzzle on screen, finished: answered, or a wall with all four groups
 	// in. This is what tells the Turn button there is nothing left to turn.
 	isPuzzleFinished() {
@@ -1522,6 +1536,16 @@ GameState.AnswerTokens = (value) => GameState.NormaliseAnswer(value)
 	.split(' ')
 	.filter((word) => word.length > 0 &&
 		ANSWER_FILLER.indexOf(word) == -1);
+// A word with its own negation taken off: "unnumbered" -> "numbered",
+// "irrational" -> "rational". The prefix alone is not a negation, so what is
+// left has to stand as a word of its own.
+GameState.StripNegation = (word) => {
+	for (const prefix of ['un', 'non', 'in', 'im', 'ir', 'il', 'dis', 'anti']) {
+		if (word.startsWith(prefix) && word.length - prefix.length >= 3)
+			return word.slice(prefix.length);
+	}
+	return word;
+};
 // How alike two words are: the same word, the same word with a plural, or one
 // typo apart. Below WORD_MATCH they are simply different words.
 GameState.WordSimilarity = (a, b) => {
@@ -1530,6 +1554,12 @@ GameState.WordSimilarity = (a, b) => {
 	const stem = (word) => word.replace(/(ies|es|s)$/, '');
 	if (stem(a) === stem(b))
 		return 0.95;
+	// A word and its own negation are a letter or two apart and mean the
+	// opposite — "numbered" against "unnumbered" — and a wall's accepts list,
+	// where the wordings a player might reach for are written out by hand, is
+	// exactly where such a pair turns up. Never alike, however close.
+	if (GameState.StripNegation(a) === b || GameState.StripNegation(b) === a)
+		return 0;
 	const distance = GameState.EditDistance(a, b);
 	return Math.max(0, 1 - distance / Math.max(a.length, b.length));
 };
@@ -2246,8 +2276,26 @@ function checkGame(game) {
 				groups.forEach((group, g) => {
 					if (!group || typeof group !== 'object')
 						return errors.push(where + ' group ' + (g + 1) + ' is not an object');
-					if (!String(group.solution == null ? '' : group.solution).trim())
+					const category = String(group.solution == null ? ''
+						: group.solution).trim();
+					if (!category)
 						errors.push(where + ' group ' + (g + 1) + ' has no category');
+					else {
+						// A wall asks the player to *say* the connection, so it
+						// has to be something that can be said. A sentence
+						// cannot: the player covers too little of it, and the
+						// answer is refused however right it is. The app's own
+						// idea of a meaning-bearing word decides, so articles
+						// and prepositions do not count against it.
+						const words = game_GameState.AnswerTokens(category);
+						if (words.length > 5)
+							warnings.push(where + ' group ' + (g + 1) + ': the category is ' +
+								words.length + ' words long and reads like a sentence, but ' +
+								'the wall asks the player to say it. Keep the category a ' +
+								'phrase — the show\u2019s own are two to four words — and put ' +
+								'the longer wording, and any other wording a player might ' +
+								'reach for, in an "accepts" list.');
+					}
 					if (!Array.isArray(group.data) || group.data.length !== 4)
 						return errors.push(where + ' group ' + (g + 1) +
 							' needs exactly 4 tiles');

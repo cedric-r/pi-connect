@@ -217,6 +217,33 @@ def main():
                                   for p in body.get('problems', [])),
               'a wall that is not four by four', body.get('problems'))
 
+        # A wall asks the player to *say* the connection, so a category that
+        # reads like a sentence cannot be said: the player covers too little of
+        # it and the answer is refused however right it is. Warned about, not
+        # refused — the game is still playable, it is just harder than it
+        # should be.
+        long_wall = game()
+        long_wall['walls'] = [{'groups': [
+            {'solution': 'The heist episodes whose titles carry no number',
+             'data': ['HALLOWEEN', 'HALLOVEEN', 'CINCO DE MAYO', 'VALLLOWEASTER']},
+            {'solution': 'Poker terms', 'data': ['CRAB', 'DEUCE', 'BULLET', 'COWBOY']},
+            {'solution': 'Flying —', 'data': ['ACE', 'BUTTRESS', 'FISH', 'FOX']},
+            {'solution': 'Made of rubber',
+             'data': ['ELASTIC BAND', 'SQUASH BALL', 'PUCK', 'CONDOM']},
+        ]}]
+        code, body = call('POST', '/api/games',
+                          {'slug': 'long-category', 'game': long_wall})
+        warnings = body.get('warnings', [])
+        check(code == 201 and any('reads like a sentence' in w for w in warnings),
+              'a category that reads like a sentence is warned about', warnings)
+        check(any('accepts' in w for w in warnings),
+              'and the warning says where the longer wording goes', warnings)
+
+        code, body = call('POST', '/api/games', {'slug': 'short-category', 'game': game()})
+        check(code == 201 and not any('reads like a sentence' in w
+                                      for w in body.get('warnings', [])),
+              'a category that is a phrase is left alone', body.get('warnings'))
+
         code, body = call('POST', '/api/games', {'slug': '../../etc/passwd', 'game': game()})
         check(code == 400, 'a slug that tries to climb out of the directory', code)
 

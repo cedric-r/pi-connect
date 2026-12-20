@@ -157,7 +157,7 @@ Sixteen tiles, four hidden groups of four. This is the round that needs no host:
 **One player, all the way through.** The wall is not passed back and forth like the other rounds: whoever starts it plays it to the end, and at a live table the controls stay with them while the other team watches. The groups go in, then the same player names the connections behind them, and leaving the wall is what hands it on. If the clock runs out first the screen says so, `Reveal` shows the groups you did not get, and you still name what you can before handing it over.
 
 1. **Click four tiles** that you think belong together. They go dark as you pick them.
-2. **If the four are a group**, the row locks, turns its own colour, and the group’s name appears at the bottom of the screen. The tiles you have left **reflow upwards** to fill the space, keeping their order. You score for each group found.
+2. **If the four are a group**, the row locks and turns its own colour, and the tiles you have left **reflow upwards** to fill the space, keeping their order. You score for each group found. The group’s name is printed under its own row, once you have named the connection behind it — see *Naming the wall’s connections* below.
 3. **If they are not**, the four tiles clear again after a moment so you can try something else. A wrong guess does not hand the wall over: **the wall belongs to one player until it is solved or the clock runs out**.
 4. **Keep going** until all four groups are in. Finding the third group also hands you the fourth: there is only one set of four left.
 
@@ -179,9 +179,15 @@ Each solved group keeps its own colour, so you can see at a glance which rows ar
 
 Every group the wall resolves — whether you found it yourself or it was filled in for you — is worth a bonus if you can say what the connection is. **The box only appears once the wall is over**: when the last group is in, or when the clock has run out, whichever comes first. Then it asks for them one at a time — type the connection and press <kbd>Enter</kbd> or `Check`.
 
+**A few words will do.** A connection is a phrase — "Heist episodes with no number" — not a sentence to be reproduced, and anything close is taken: word order does not matter, a plural or a single typo is forgiven, and any other wording the game lists counts too.
+
 **They are the wall-player’s to name.** The wall is not passed between teams: whoever played it stays on it through the groups *and* the connections behind them, and the turn only moves when they leave the wall with `Back` or `Turn`. At a live table the other team watches, and the bonus goes to the team that found the group.
 
 The bonus is **2 points** a category. A game can change that with `wallCategoryBonus` in its file, and setting it to 0 turns the bonus off altogether.
+
+**Each group is explained under its own tiles.** The row being asked for is ringed, so the question and the four tiles it is about are seen together, and the moment the connection has been named — or passed on — it is printed under that row. That is the wall explaining itself, group by group. Nothing is given away early: a row stays unnamed until it has been asked for.
+
+**A game that is only the wall ends on the wall.** The wall is not taken away when it is solved, which is what used to leave a solo wall with nothing to explain the groups on: it stays on screen while the four connections are named, and when the last one is in the totals go underneath it rather than in place of it. `Scores` still has the full tally, and `Config` opens the launcher.
 
 Nothing is lost by guessing: a wrong connection costs nothing, and `Skip` moves the wall on to the next group if you would rather not be asked.
 

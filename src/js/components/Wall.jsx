@@ -13,9 +13,12 @@ const WallPanel = (props) => {
 			(Math.trunc(index / 4) == props.found[i])
 		));
 	}
+	// The groups whose connection has been named or passed on. Each one's
+	// solution is printed under its own row, so the wall explains itself: the
+	// four groups used to be named one at a time in a single line at the
+	// bottom, which a game that is only a wall never reached.
+	const asked = props.asked || [];
 	const rows = [];
-	let solution = (props.found.length == 4) ?
-		props.data.groups[props.found[props.index]].solution : '';
 	for (let i = 0; i < 4; i++) {
 		const cols = [];
 		for (let j = 0; j < 4; j++) {
@@ -32,15 +35,17 @@ const WallPanel = (props) => {
 				props.onClick(index);
 			}))(index);
 			const clue = props.data.groups[Math.trunc(index / 4)].data[index % 4];
-			const disabled = props.found.length == 4 && props.index != i;
-			const btnStyle = disabled ? {
-				opacity: '.3'
-			} : {};
+			// Every row keeps its colour while the connections are being
+			// named: the rows already answered are the ones being read, so
+			// nothing is faded. The row being asked for is ringed instead.
+			const btnStyle = {};
+			if (i == props.index && i < props.found.length)
+				btnStyle.outline = '3px solid #212529';
 			if ('image' in clue)
 				SetTileImageStyle(btnStyle, clue.image);
 			cols.push(
 			<div key={j} className="col d-flex justify-content-center align-items-center px-0 wall-col">
-				<button type="button" className={`btn btn-lg w-100 h-100 ${btnColor}${disabled ? ' disabled' : ''}`} onClick={handleClick} style={btnStyle} dangerouslySetInnerHTML={
+				<button type="button" className={`btn btn-lg w-100 h-100 ${btnColor}`} onClick={handleClick} style={btnStyle} dangerouslySetInnerHTML={
 					('html' in clue) ? {__html: clue.html} : null
 				}>
 					{ ('text' in clue) ?
@@ -54,9 +59,27 @@ const WallPanel = (props) => {
 			</div>
 			);
 		}
+		// The group's own solution, under its own four tiles, once its
+		// connection has been named or passed on — or all four at once when
+		// the wall is revealed. A row not explained yet gives nothing away.
+		const group = (i < props.found.length) ? props.found[i] : null;
+		const explained = group != null &&
+			(props.isRevealed || asked.includes(group));
 		rows.push(
-		<div key={i} className="row flex-fill w-100 align-self-center wall-row">
-			{cols}
+		<div key={i} className="d-flex flex-column flex-fill w-100">
+			<div className="row flex-fill w-100 align-self-center wall-row">
+				{cols}
+			</div>
+			{ (!explained) ? null : (
+			<div className="row">
+				<div className="col">
+					<h5 className="mb-0" style={{
+						color: 'midnightblue',
+						fontSize: 'clamp(11px, 2.6vw, 18px)'
+					}}>{props.data.groups[group].solution}</h5>
+				</div>
+			</div>
+			) }
 		</div>
 		);
 	}
@@ -130,15 +153,6 @@ const WallPanel = (props) => {
 		</div>
 	</div>
 	);
-	rows.push(
-		<div key="solution" className="row">
-			<div className={`col${props.isRevealed ? '' : ' invisible'}`} style={{
-				color: 'midnightblue'
-			}}>
-				<h3>{solution}</h3>
-			</div>
-		</div>
-	);
 	return rows;
 };
 WallPanel.btnColors = [
@@ -154,6 +168,7 @@ WallPanel.propTypes = {
 	livesFrom: PropTypes.number,
 	skillLabel: PropTypes.string,
 	isRevealed: PropTypes.bool.isRequired,
+	asked: PropTypes.arrayOf(PropTypes.number),
 	onClick: PropTypes.func.isRequired
 };
 
