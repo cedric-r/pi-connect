@@ -2938,6 +2938,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       // a live table, when this device is part of one
       live: null,
       liveCode: '',
+      liveJoinCode: '',
       liveRole: 'gm',
       liveError: null
     };
@@ -2996,6 +2997,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleAnswerSkip = _this.handleAnswerSkip.bind(_this);
     _this.advanceToNextGame = _this.advanceToNextGame.bind(_this);
     _this.handleLiveCode = _this.handleLiveCode.bind(_this);
+    _this.handleLiveJoinCode = _this.handleLiveJoinCode.bind(_this);
     _this.handleLiveRole = _this.handleLiveRole.bind(_this);
     _this.startLiveTable = _this.startLiveTable.bind(_this);
     _this.joinLiveTable = _this.joinLiveTable.bind(_this);
@@ -3660,6 +3662,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
     }
   }, {
+    key: "handleLiveJoinCode",
+    value: function handleLiveJoinCode(e) {
+      this.setState({
+        liveJoinCode: e.target.value.toUpperCase()
+      });
+    }
+  }, {
     key: "handleLiveRole",
     value: function handleLiveRole(e) {
       this.setState({
@@ -3762,6 +3771,20 @@ var GameUI = /*#__PURE__*/function (_Component) {
       source.addEventListener('action', function (e) {
         var data = JSON.parse(e.data);
         _this7.applyAction(data.action, data.args);
+      });
+      source.addEventListener('refused', function (e) {
+        var message = 'The table turned you away.';
+        try {
+          message = JSON.parse(e.data).error || message;
+        } catch (err) {/* keep the default */}
+        if (_this7.liveSource) {
+          _this7.liveSource.close();
+          _this7.liveSource = null;
+        }
+        _this7.setState({
+          live: null,
+          liveError: message
+        });
       });
       source.onerror = function () {
         return merge({
@@ -3947,7 +3970,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
       this.livePost('/live/create', {
         game: shared,
-        role: state.liveRole
+        role: state.liveRole,
+        code: (state.liveCode || '').trim().toUpperCase()
       }).then(function (body) {
         if (!body || !body.room) {
           _this0.setState({
@@ -3981,7 +4005,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           currentGameFile: state.pending ? state.pending.file : null,
           currentGameName: state.pending ? state.pending.name : null,
           notice: {
-            text: 'Live table ' + body.room + ' — the others join with that code.',
+            text: 'Live table ' + body.room + ' — open the site on the other device and join with that code.',
             "for": questionIdentity(game)
           }
         });
@@ -3990,29 +4014,47 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "joinLiveTable",
     value: function joinLiveTable(e) {
+      var _this1 = this;
       if (e && e.preventDefault) e.preventDefault();
-      var code = (this.state.liveCode || '').trim().toUpperCase();
+      var code = (this.state.liveJoinCode || '').trim().toUpperCase();
       if (!code) {
         this.setState({
           liveError: 'Give the code shown on the other device.'
         });
         return;
       }
-      var live = {
-        room: code,
-        id: null,
-        role: this.state.liveRole,
-        controller: null,
-        gmRole: null,
-        host: false,
-        connected: false,
-        roles: {}
-      };
       this.setState({
-        live: live,
         liveError: null
       });
-      this.connectLive(live);
+      this.livePost('/live/lookup', {
+        room: code
+      }).then(function (body) {
+        if (!body || body.error || !body.ok) {
+          _this1.setState({
+            liveError: body && body.error || 'No table with the code ' + code + '.'
+          });
+          return;
+        }
+        var live = {
+          room: code,
+          id: null,
+          role: _this1.state.liveRole,
+          controller: body.controller,
+          gmRole: body.gmRole,
+          host: false,
+          connected: false,
+          roles: body.roles || {}
+        };
+        _this1.setState({
+          live: live,
+          showConfig: false,
+          notice: {
+            text: 'Joining table ' + code + '…',
+            "for": questionIdentity(_this1.state.game)
+          }
+        });
+        _this1.connectLive(live);
+      });
     }
   }, {
     key: "leaveLiveTable",
@@ -4126,7 +4168,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "renderLauncher",
     value: function renderLauncher() {
-      var _this1 = this;
+      var _this10 = this;
       var state = this.state;
       var games = state.games;
       var pendingName = state.pending ? state.pending.name : null;
@@ -4145,7 +4187,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           "data-file": g.file,
           "data-name": g.name,
           className: "list-group-item list-group-item-action".concat(pendingName === g.name ? ' active' : ''),
-          onClick: _this1.handlePickGame
+          onClick: _this10.handlePickGame
         }, g.name, g.description ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("small", {
           className: "d-block text-muted"
         }, g.description) : null);
@@ -4162,7 +4204,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           id: "stage-".concat(s),
           "data-stage": s,
           checked: choices.includes(s),
-          onChange: _this1.handleStageToggle
+          onChange: _this10.handleStageToggle
         }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
           className: "form-check-label",
           htmlFor: "stage-".concat(s)
@@ -4240,7 +4282,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           id: "skill-".concat(name),
           value: name,
           checked: state.skillChoice === name,
-          onChange: _this1.handleSkillChoice
+          onChange: _this10.handleSkillChoice
         }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
           className: "form-check-label",
           htmlFor: "skill-".concat(name)
@@ -4355,7 +4397,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "mt-3"
       }, "Live table"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
         className: "text-muted mb-1"
-      }, "Two devices, one game. One opens the table and reads out the code; the other joins with it. Whoever holds the controls plays \u2014 everyone else watches, in step, as it happens."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "Two devices, one game, in step. One ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "opens the table"), " \u2014 type a code or leave it blank for a random one \u2014 and reads it out; the other ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "joins"), " with it. Whoever holds the controls plays and everyone else watches."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "text-muted mb-1"
+      }, "With a ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "game master"), " the controls stay with them. For the two of you to take turns on your own devices, play an", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, " automatic"), " game and join as ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "Team 1"), " and", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "Team 2"), ": the controls then move with the turn."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "form-check form-check-inline"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
         className: "form-check-input",
@@ -4420,12 +4464,26 @@ var GameUI = /*#__PURE__*/function (_Component) {
           width: '110px',
           textTransform: 'uppercase'
         },
-        placeholder: "CODE",
+        placeholder: "code (or blank)",
         value: state.liveCode,
         onChange: this.handleLiveCode
+      })), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "mt-1 d-flex align-items-center"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+        className: "mr-2"
+      }, "or join one:"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
+        type: "text",
+        className: "form-control mr-2",
+        style: {
+          width: '110px',
+          textTransform: 'uppercase'
+        },
+        placeholder: "CODE",
+        value: state.liveJoinCode,
+        onChange: this.handleLiveJoinCode
       }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-outline-secondary ml-2",
+        className: "btn btn-outline-secondary",
         onClick: this.joinLiveTable
       }, "Join"), !state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",

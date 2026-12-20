@@ -12,6 +12,7 @@ relay this small does not deserve a dependency.
 
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -180,6 +181,22 @@ class Handler(BaseHTTPRequestHandler):
         if role not in ROLES:
             role = "watch"
         with room.lock:
+            known = cid in room.clients
+            taken = any(c.role == "gm" for c in room.clients.values())
+        if role == "gm" and taken and not known:
+            # Two game masters at one table is not a thing: one of them would
+            # quietly be able to play the other's turn.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b"event: refused\ndata: " + json.dumps({
+                "error": "This table already has a game master. "
+                         "Join as a team, or as a watcher.",
+            }).encode("utf-8") + b"\n\n")
+            self.wfile.flush()
+            return
+        with room.lock:
             client = room.clients.get(cid)
             if client is None:
                 cid = cid or secrets.token_hex(8)
@@ -228,6 +245,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.action(body)
         if url.path == "/live/control":
             return self.control(body)
+        if url.path == "/live/lookup":
+            return self.lookup(body)
         return self.send_json(404, {"error": "not found"})
 
     def create(self, body):
@@ -237,8 +256,18 @@ class Handler(BaseHTTPRequestHandler):
         role = body.get("role") or "gm"
         if role not in ROLES:
             role = "gm"
+        wanted = str(body.get("code") or "").strip().upper()
         with ROOMS_LOCK:
-            code = new_code()
+            if wanted:
+                if not re.match(r"^[A-Z0-9]{3,6}$", wanted):
+                    return self.send_json(400, {
+                        "error": "a code is three to six letters or digits"})
+                if wanted in ROOMS:
+                    return self.send_json(409, {
+                        "error": "the code %s is already in use" % wanted})
+                code = wanted
+            else:
+                code = new_code()
             room = Room(code, game, role)
             ROOMS[code] = room
         self.send_json(200, {
@@ -267,6 +296,17 @@ class Handler(BaseHTTPRequestHandler):
             "seq": seq, "from": who.role, "action": name, "args": args,
         }, skip=who.id)
         self.send_json(200, {"seq": seq})
+
+    def lookup(self, body):
+        """Is there a table with this code? The joiner asks before it opens a
+        stream, so a mistyped code gets an answer instead of silence."""
+        room = self.room_or_error(body.get("room"))
+        if room is None:
+            return
+        info = room.roster()
+        info["ok"] = True
+        info["code"] = room.code
+        self.send_json(200, info)
 
     def control(self, body):
         room = self.room_or_error(body.get("room"))

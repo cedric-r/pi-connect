@@ -107,6 +107,7 @@ class GameUI extends Component {
 			// a live table, when this device is part of one
 			live: null,
 			liveCode: '',
+			liveJoinCode: '',
 			liveRole: 'gm',
 			liveError: null,
 		};
@@ -166,6 +167,7 @@ class GameUI extends Component {
 		this.handleAnswerSkip = this.handleAnswerSkip.bind(this);
 		this.advanceToNextGame = this.advanceToNextGame.bind(this);
 		this.handleLiveCode = this.handleLiveCode.bind(this);
+		this.handleLiveJoinCode = this.handleLiveJoinCode.bind(this);
 		this.handleLiveRole = this.handleLiveRole.bind(this);
 		this.startLiveTable = this.startLiveTable.bind(this);
 		this.joinLiveTable = this.joinLiveTable.bind(this);
@@ -700,6 +702,9 @@ class GameUI extends Component {
 	handleLiveCode(e) {
 		this.setState({ liveCode: e.target.value.toUpperCase() });
 	}
+	handleLiveJoinCode(e) {
+		this.setState({ liveJoinCode: e.target.value.toUpperCase() });
+	}
 	handleLiveRole(e) {
 		this.setState({ liveRole: e.target.value });
 	}
@@ -764,6 +769,17 @@ class GameUI extends Component {
 		source.addEventListener('action', (e) => {
 			const data = JSON.parse(e.data);
 			this.applyAction(data.action, data.args);
+		});
+		source.addEventListener('refused', (e) => {
+			let message = 'The table turned you away.';
+			try {
+				message = JSON.parse(e.data).error || message;
+			} catch (err) { /* keep the default */ }
+			if (this.liveSource) {
+				this.liveSource.close();
+				this.liveSource = null;
+			}
+			this.setState({ live: null, liveError: message });
 		});
 		source.onerror = () => merge({ connected: false });
 	}
@@ -874,7 +890,10 @@ class GameUI extends Component {
 		const raw = state.pending ? state.pending.raw : SAMPLE_GAME;
 		const shared = this.sharedGame(raw);
 		this.setState({ liveError: null });
-		this.livePost('/live/create', { game: shared, role: state.liveRole })
+		this.livePost('/live/create', {
+			game: shared, role: state.liveRole,
+			code: (state.liveCode || '').trim().toUpperCase()
+		})
 			.then((body) => {
 				if (!body || !body.room) {
 					this.setState({ liveError: (body && body.error) ||
@@ -904,7 +923,7 @@ class GameUI extends Component {
 					currentGameName: state.pending ? state.pending.name : null,
 					notice: {
 						text: 'Live table ' + body.room +
-							' — the others join with that code.',
+							' — open the site on the other device and join with that code.',
 						for: questionIdentity(game)
 					}
 				});
@@ -914,18 +933,33 @@ class GameUI extends Component {
 	joinLiveTable(e) {
 		if (e && e.preventDefault)
 			e.preventDefault();
-		const code = (this.state.liveCode || '').trim().toUpperCase();
+		const code = (this.state.liveJoinCode || '').trim().toUpperCase();
 		if (!code) {
 			this.setState({ liveError: 'Give the code shown on the other device.' });
 			return;
 		}
-		const live = {
-			room: code, id: null, role: this.state.liveRole,
-			controller: null, gmRole: null, host: false,
-			connected: false, roles: {}
-		};
-		this.setState({ live: live, liveError: null });
-		this.connectLive(live);
+		this.setState({ liveError: null });
+		this.livePost('/live/lookup', { room: code }).then((body) => {
+			if (!body || body.error || !body.ok) {
+				this.setState({ liveError: (body && body.error) ||
+					('No table with the code ' + code + '.') });
+				return;
+			}
+			const live = {
+				room: code, id: null, role: this.state.liveRole,
+				controller: body.controller, gmRole: body.gmRole,
+				host: false, connected: false, roles: body.roles || {}
+			};
+			this.setState({
+				live: live,
+				showConfig: false,
+				notice: {
+					text: 'Joining table ' + code + '…',
+					for: questionIdentity(this.state.game)
+				}
+			});
+			this.connectLive(live);
+		});
 	}
 
 	leaveLiveTable(e) {
@@ -1203,9 +1237,16 @@ class GameUI extends Component {
 
 							<h6 className="mt-3">Live table</h6>
 							<p className="text-muted mb-1">
-								Two devices, one game. One opens the table and reads out the
-								code; the other joins with it. Whoever holds the controls
-								plays — everyone else watches, in step, as it happens.
+								Two devices, one game, in step. One <strong>opens the table</strong> —
+								type a code or leave it blank for a random one — and reads it out;
+								the other <strong>joins</strong> with it. Whoever holds the controls
+								plays and everyone else watches.
+							</p>
+							<p className="text-muted mb-1">
+								With a <strong>game master</strong> the controls stay with them.
+								For the two of you to take turns on your own devices, play an
+								<strong> automatic</strong> game and join as <strong>Team 1</strong> and
+								<strong>Team 2</strong>: the controls then move with the turn.
 							</p>
 							<div className="form-check form-check-inline">
 								<input className="form-check-input" type="radio" name="liveRole"
@@ -1246,9 +1287,16 @@ class GameUI extends Component {
 								</button>
 								<input type="text" className="form-control ml-2"
 									style={{ width: '110px', textTransform: 'uppercase' }}
-									placeholder="CODE" value={state.liveCode}
+									placeholder="code (or blank)" value={state.liveCode}
 									onChange={this.handleLiveCode} />
-								<button type="button" className="btn btn-outline-secondary ml-2"
+							</div>
+							<div className="mt-1 d-flex align-items-center">
+								<span className="mr-2">or join one:</span>
+								<input type="text" className="form-control mr-2"
+									style={{ width: '110px', textTransform: 'uppercase' }}
+									placeholder="CODE" value={state.liveJoinCode}
+									onChange={this.handleLiveJoinCode} />
+								<button type="button" className="btn btn-outline-secondary"
 									onClick={this.joinLiveTable}>
 									Join
 								</button>
