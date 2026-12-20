@@ -2651,6 +2651,9 @@ GameState.NormaliseAnswer = (value) => String(value == null ? '' : value)
 	.normalize('NFD')
 	.replace(/[\u0300-\u036f]/g, '')
 	.replace(/&/g, ' and ')
+	// An apostrophe joins letters, it does not split them: "it's" must not
+	// arrive as the stray word "s".
+	.replace(/['\u2019\u02bc]/g, '')
 	.replace(/[^a-z0-9]+/g, ' ')
 	.trim()
 	.replace(/\s+/g, ' ');
@@ -2670,24 +2673,72 @@ GameState.EditDistance = (a, b) => {
 	}
 	return prev[b.length];
 };
+// The words that carry no answer: articles, prepositions, pronouns and the
+// little verbs people pad an answer with. They are dropped before comparing, so
+// "the houses of hogwarts" and "hogwarts houses" are the same answer.
+const ANSWER_FILLER = ['a', 'an', 'the', 'of', 'and', 'or', 'in', 'on', 'at',
+	'to', 'for', 'from', 'with', 'by', 'is', 'are', 'was', 'were', 'be', 'been',
+	'being', 'it', 'its', 'that', 'this', 'these', 'those', 'as', 'into', 'than',
+	'then', 'so', 'they', 'their', 'them', 'he', 'she', 'his', 'her', 'you',
+	'your', 'we', 'our', 'i', 'me', 'my', 'not', 'all', 'any', 'each', 'every',
+	'some', 'there', 'here', 'who', 'which', 'what', 'when', 'where', 'why',
+	'how', 'called', 'known', 'kind', 'kinds', 'sort', 'sorts'];
+
+GameState.AnswerTokens = (value) => GameState.NormaliseAnswer(value)
+	.split(' ')
+	.filter((word) => word.length > 0 &&
+		ANSWER_FILLER.indexOf(word) == -1);
+// How alike two words are: the same word, the same word with a plural, or one
+// typo apart. Below WORD_MATCH they are simply different words.
+GameState.WordSimilarity = (a, b) => {
+	if (a === b)
+		return 1;
+	const stem = (word) => word.replace(/(ies|es|s)$/, '');
+	if (stem(a) === stem(b))
+		return 0.95;
+	const distance = GameState.EditDistance(a, b);
+	return Math.max(0, 1 - distance / Math.max(a.length, b.length));
+};
+GameState.WORD_MATCH = 0.8;
+// Grading a typed answer, in free English. Capitals, accents, punctuation and
+// spacing are ignored; word order is ignored; a plural or a single typo in a
+// word is forgiven; and an answer that covers the whole connection with a word
+// or two of its own on top still counts. What it will not do is take a word
+// that means something else — "outward" and "inward" are two characters apart
+// and one of them is wrong — so a puzzle that needs a different wording can
+// list it in "accepts".
 GameState.IsAnswerAcceptable = (given, solutions) => {
 	const list = Array.isArray(solutions) ? solutions : [solutions];
-	const g = GameState.NormaliseAnswer(given);
-	if (g == '')
+	const saidNormal = GameState.NormaliseAnswer(given);
+	if (saidNormal == '')
 		return false;
-	const strip = (t) => t.replace(/^(a|an|the) /, '');
+	const said = GameState.AnswerTokens(given);
 	for (const raw of list) {
-		const s = GameState.NormaliseAnswer(raw);
-		if (s == '')
+		const wantNormal = GameState.NormaliseAnswer(raw);
+		if (wantNormal == '')
 			continue;
-		if (g == s || strip(g) == strip(s))
+		if (saidNormal == wantNormal)
 			return true;
-		const shorter = Math.min(g.length, s.length);
-		const longer = Math.max(g.length, s.length);
-		if ((g.includes(s) || s.includes(g)) && shorter / longer >= 0.6)
+		const want = GameState.AnswerTokens(raw);
+		if (want.length == 0 || said.length == 0)
+			continue;
+		const alike = (a, b) =>
+			GameState.WordSimilarity(a, b) >= GameState.WORD_MATCH;
+		const recall = want.filter((word) => said.some((w) => alike(word, w)))
+			.length / want.length;
+		const precision = said.filter((word) => want.some((w) => alike(word, w)))
+			.length / said.length;
+		// Everything they said belongs to the answer, and they had a good part
+		// of it. The definition is often wordier than the answer needs to be —
+		// "British prime ministers, by first name" for "prime ministers".
+		if (precision >= 0.8 && recall >= 0.4)
 			return true;
-		const allowed = (s.length >= 12) ? 2 : (s.length >= 6) ? 1 : 0;
-		if (allowed > 0 && GameState.EditDistance(g, s) <= allowed)
+		// They had all of it, with a word or two of their own on top.
+		if (recall >= 1 && precision >= 0.6)
+			return true;
+		const f1 = (precision + recall) ?
+			2 * precision * recall / (precision + recall) : 0;
+		if (f1 >= 0.85)
 			return true;
 	}
 	return false;

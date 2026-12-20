@@ -171,15 +171,22 @@ a phrase &mdash; a box appears under the puzzle. Type the answer into it and pre
 without answering, <span class="btnname">Stop</span> is the pause &mdash; it becomes <span class="btnname">Start</span>
 again and carries on from where it was.</p>
 <h3>What counts as acceptable</h3>
-<p>You do not have to match the answer letter for letter:</p>
+<p>The box is deliberately forgiving, because answers are given in ordinary English and not read
+off a card:</p>
 <ul>
-  <li>Capitals, accents, punctuation and extra spaces are ignored, so <code>hogwarts houses</code> is accepted
-      for <em>Hogwarts houses</em>.</li>
-  <li>A leading <em>the</em>, <em>a</em> or <em>an</em> is ignored.</li>
-  <li>A shorter answer counts when it is most of the real one &mdash; <code>nato phonetic alphabet</code> is
-      accepted for <em>NATO phonetic alphabet, in order</em>.</li>
-  <li>One or two typos are forgiven on longer answers.</li>
+  <li>Capitals, accents, punctuation and spacing do not matter, so <code>hogwarts houses</code> is
+      accepted for <em>Hogwarts houses</em>.</li>
+  <li>Neither do the little words &mdash; <em>the</em>, <em>a</em>, <em>of</em>, <em>in</em>, <em>and</em> and
+      their like &mdash; so <code>houses of hogwarts</code> is accepted as well.</li>
+  <li><strong>Word order does not matter</strong>, and a plural or a single typo inside a word is
+      forgiven: <code>hogworts house</code> counts for <em>Hogwarts houses</em>.</li>
+  <li>A real part of the answer counts on its own &mdash; <code>nato alphabet</code> for <em>NATO
+      phonetic alphabet, in order</em> &mdash; and a word or two of your own on top does no harm:
+      <code>it's the hogwarts houses obviously</code> is accepted too.</li>
 </ul>
+<p>What it will not do is take a word that means something else: <code>inward</code> is not accepted
+for <em>outward</em>, however close the two look. Where a connection genuinely has another wording,
+the game file can list it in <code>accepts</code> and the box will take that as well.</p>
 <div class="note"><p><strong>The host always has the last word.</strong> <span class="btnname">✓</span> and
 <span class="btnname">✗</span> still work exactly as before, so anything the box gets wrong can be
 overruled on the spot. The verdict stays on screen until the next clue or puzzle.</p></div>
