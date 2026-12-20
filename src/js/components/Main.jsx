@@ -108,7 +108,7 @@ class GameUI extends Component {
 			live: null,
 			liveCode: '',
 			liveJoinCode: '',
-			liveRole: 'gm',
+			liveRole: 'team0',
 			liveError: null,
 		};
 
@@ -754,6 +754,18 @@ class GameUI extends Component {
 			const data = JSON.parse(e.data);
 			merge({ id: data.id, role: data.role, controller: data.controller,
 				gmRole: data.gmRole, connected: true });
+			// The relay gives a free seat when the one asked for is taken, so
+			// say which seat this device actually has.
+			if (data.movedFrom) {
+				const names = { gm: 'a game master', team0: 'Team 1',
+					team1: 'Team 2', watch: 'a watcher' };
+				this.setState({ notice: {
+					text: 'This table already has ' + (names[data.movedFrom] ||
+						data.movedFrom) + ' — you are ' +
+						(names[data.role] || data.role) + '.',
+					for: questionIdentity(this.state.game)
+				} });
+			}
 		});
 		source.addEventListener('roster', (e) => {
 			const data = JSON.parse(e.data);
@@ -782,7 +794,10 @@ class GameUI extends Component {
 				this.liveSource.close();
 				this.liveSource = null;
 			}
-			this.setState({ live: null, liveError: message });
+			// Keep the launcher on screen. A device that quietly leaves the
+			// table would go on playing a game of its own.
+			this.setState({ live: null, liveError: message,
+				showConfig: true });
 		});
 		source.onerror = () => merge({ connected: false });
 	}

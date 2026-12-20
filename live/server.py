@@ -91,6 +91,27 @@ class Room:
         for client in targets:
             client.push(event, data)
 
+    def free_role(self, want):
+        """The seat a device actually gets.
+
+        Two devices asking for the same seat is the usual accident — both
+        launchers offer "Game master" — and refusing the second leaves it
+        playing a private game with nobody any the wiser. So a taken seat is
+        swapped for a free one and the device is told which it got.
+        """
+        taken = {c.role for c in self.clients.values()}
+        if want not in taken:
+            return want, None
+        if want == "gm":
+            for alt in ("team0", "team1", "watch"):
+                if alt not in taken:
+                    return alt, want
+        if want in ("team0", "team1"):
+            other = "team1" if want == "team0" else "team0"
+            if other not in taken:
+                return other, want
+        return "watch", want
+
     def roster(self):
         with self.lock:
             counts = {}
@@ -182,20 +203,9 @@ class Handler(BaseHTTPRequestHandler):
             role = "watch"
         with room.lock:
             known = cid in room.clients
-            taken = any(c.role == "gm" for c in room.clients.values())
-        if role == "gm" and taken and not known:
-            # Two game masters at one table is not a thing: one of them would
-            # quietly be able to play the other's turn.
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(b"event: refused\ndata: " + json.dumps({
-                "error": "This table already has a game master. "
-                         "Join as a team, or as a watcher.",
-            }).encode("utf-8") + b"\n\n")
-            self.wfile.flush()
-            return
+            moved = None
+            if not known:
+                role, moved = room.free_role(role)
         with room.lock:
             client = room.clients.get(cid)
             if client is None:
@@ -208,7 +218,11 @@ class Handler(BaseHTTPRequestHandler):
         client.push("hello", {
             "id": cid, "role": role, "code": room.code,
             "controller": room.controller, "gmRole": room.gm_role,
+            "movedFrom": moved,
         })
+        print("table %s: %s is %s%s" % (
+            room.code, cid, role,
+            " (asked for %s)" % moved if moved else ""), flush=True)
         client.push("game", room.game)
         client.push("roster", room.roster())
 
@@ -234,6 +248,8 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             room.drop(cid)
             room.broadcast("roster", room.roster())
+            print("table %s: %s left, roles now %s" % (
+                room.code, cid, room.roster().get("roles")), flush=True)
 
     # -------------------------------------------------------------------- POST
     def do_POST(self):
@@ -319,6 +335,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "unknown role"})
         room.take_control(role)
         room.broadcast("roster", room.roster())
+        print("table %s: controls -> %s" % (room.code, role), flush=True)
         self.send_json(200, {"controller": role})
 
 

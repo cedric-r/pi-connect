@@ -2956,7 +2956,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       live: null,
       liveCode: '',
       liveJoinCode: '',
-      liveRole: 'gm',
+      liveRole: 'team0',
       liveError: null
     };
     _this.timerInput = /*#__PURE__*/(react_production_min_namespaceFn().createRef)();
@@ -3768,6 +3768,22 @@ var GameUI = /*#__PURE__*/function (_Component) {
           gmRole: data.gmRole,
           connected: true
         });
+        // The relay gives a free seat when the one asked for is taken, so
+        // say which seat this device actually has.
+        if (data.movedFrom) {
+          var names = {
+            gm: 'a game master',
+            team0: 'Team 1',
+            team1: 'Team 2',
+            watch: 'a watcher'
+          };
+          _this7.setState({
+            notice: {
+              text: 'This table already has ' + (names[data.movedFrom] || data.movedFrom) + ' — you are ' + (names[data.role] || data.role) + '.',
+              "for": questionIdentity(_this7.state.game)
+            }
+          });
+        }
       });
       source.addEventListener('roster', function (e) {
         var data = JSON.parse(e.data);
@@ -3806,9 +3822,12 @@ var GameUI = /*#__PURE__*/function (_Component) {
           _this7.liveSource.close();
           _this7.liveSource = null;
         }
+        // Keep the launcher on screen. A device that quietly leaves the
+        // table would go on playing a game of its own.
         _this7.setState({
           live: null,
-          liveError: message
+          liveError: message,
+          showConfig: true
         });
       });
       source.onerror = function () {
