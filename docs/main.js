@@ -3192,6 +3192,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleWrong = _this.handleWrong.bind(_this);
     _this.handleLeft = _this.handleLeft.bind(_this);
     _this.handleRight = _this.handleRight.bind(_this);
+    _this.handleBuzz = _this.handleBuzz.bind(_this);
     _this.handleTurn = _this.handleTurn.bind(_this);
     _this.handleReveal = _this.handleReveal.bind(_this);
     _this.handleExitConfig = _this.handleExitConfig.bind(_this);
@@ -3756,6 +3757,16 @@ var GameUI = /*#__PURE__*/function (_Component) {
     value: function handleRight(e) {
       e.target.blur();
       this.play('buzz', [1]);
+    }
+    // At a table, buzz for the team this device is sitting in. The table
+    // takes the buzz from the seat that pressed it, so this cannot be
+    // used to buzz for the other team.
+  }, {
+    key: "handleBuzz",
+    value: function handleBuzz(e) {
+      e.target.blur();
+      var mine = this.state.live && this.state.live.role === 'team1' ? 1 : 0;
+      this.play('buzz', [mine]);
     }
   }, {
     key: "handleTurn",
@@ -4616,8 +4627,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 14:13"
-      }, "76e02d7")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 15:25"
+      }, "242ab75")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4902,7 +4913,26 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }) : null;
       var correctWrongDisabled = !game.isCorrectWrongEnabled() || judgeBlocked;
       var leftRightDisabled = !game.isLeftRightEnabled() || !this.canBuzz();
-      var buzzButtons = numTeams > 1 && stage == game_GameState.STAGE_VOWELS && (substage == game_GameState.SUBSTAGE_CATEGORY || substage == game_GameState.SUBSTAGE_MAIN) ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      // The buzz, and it is one button per device. Two unlabelled arrows
+      // left everyone guessing which was theirs, and pressing the wrong
+      // one handed the question to the other team. At a table each device
+      // buzzes for its own team; on one device — no table — the host
+      // presses the team's own arrow, which is how it plays solo. The
+      // buttons appear with the clue, not on the category before it.
+      var myTeamId = this.state.live && this.state.live.role === 'team1' ? 1 : 0;
+      var buzzSeat = !this.state.live || this.state.live.role === 'team0' || this.state.live.role === 'team1';
+      var myTeamName = game.teams[myTeamId] && game.teams[myTeamId].name ? game.teams[myTeamId].name : 'Team ' + (myTeamId + 1);
+      var buzzButtons = numTeams > 1 && buzzSeat && stage == game_GameState.STAGE_VOWELS && substage == game_GameState.SUBSTAGE_MAIN ? this.state.live ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "btn-group mr-2"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-md btn-warning py-0".concat(leftRightDisabled ? ' disabled' : ''),
+        onClick: this.handleBuzz
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+        style: {
+          fontSize: '20px'
+        }
+      }, "Buzz \u2014 " + myTeamName))) : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-group mr-2"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
@@ -5088,13 +5118,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "76e02d7" + ', built ' + "2026-12-20 14:13"
+        title: 'Build ' + "242ab75" + ', built ' + "2026-12-20 15:25"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "76e02d7")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "242ab75")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
