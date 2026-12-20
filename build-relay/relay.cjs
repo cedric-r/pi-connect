@@ -305,6 +305,10 @@ function invariantMapOrSet(target, command) {
 const external_node_http_namespaceObject = require("node:http");
 ;// external "node:crypto"
 const external_node_crypto_namespaceObject = require("node:crypto");
+;// external "node:fs"
+const external_node_fs_namespaceObject = require("node:fs");
+;// external "node:path"
+const external_node_path_namespaceObject = require("node:path");
 ;// ./node_modules/immutability-helper/index.js
 immutability_helper_namespaceFn();
 
@@ -1847,6 +1851,8 @@ function judgeConnection(game, given, forced) {
 
 
 
+
+
 const HOST = process.env.LIVE_HOST || '127.0.0.1';
 const PORT = parseInt(process.env.LIVE_PORT || '8130', 10);
 const ROLES = ['gm', 'team0', 'team1', 'watch'];
@@ -2095,6 +2101,440 @@ class Room {
 	}
 }
 
+// ---------------------------------------------------------------- publishing
+// A game can be published two ways. tools/publish-game.sh runs the maker on the
+// sender's machine and copies the result up over ssh; this is the door for an
+// agent that has no ssh to the box. It posts a spec over HTTPS and the relay
+// installs it, so a new game needs nothing but a password and curl.
+//
+// The relay holds the game to the rules the players' own screens enforce — it
+// builds the game with the very modules the browser plays with, so a game
+// refused here is one that would have failed in front of the household. It can
+// also pull the pictures and music into the game file itself, which is what
+// makes a published game self-contained: the maker does that with sharp and
+// ffmpeg, and neither is on this box, so the files go in as they are.
+
+const GAMES_DIR = process.env.GAMES_DIR ||
+	'/var/www/connect.raguenaud.org/games/published';
+const GAMES_INDEX = external_node_path_namespaceObject.join(GAMES_DIR, 'index.json');
+const GAMES_URL = process.env.GAMES_URL || 'games/published';
+const MAX_GAME_BODY = 12 * 1024 * 1024;
+const MAX_MEDIA_FILE = 8 * 1024 * 1024;
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
+const STAGE_NAMES = ['connections', 'sequences', 'wall', 'vowels'];
+
+function slugify(name) {
+	const slug = String(name || 'game').toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+	return slug || 'game';
+}
+
+// The launcher reads this file, and publish-game.sh keeps it the same way:
+// {name, file, description}, one entry a published game.
+function readIndex() {
+	try {
+		const items = JSON.parse(external_node_fs_namespaceObject.readFileSync(GAMES_INDEX, 'utf8'));
+		return Array.isArray(items) ? items : [];
+	} catch (err) {
+		return [];
+	}
+}
+
+function writeIndex(items) {
+	const temp = GAMES_INDEX + '.tmp';
+	external_node_fs_namespaceObject.writeFileSync(temp, JSON.stringify(items, null, 2));
+	external_node_fs_namespaceObject.renameSync(temp, GAMES_INDEX);
+}
+
+function entryFor(slug) {
+	return GAMES_URL + '/' + slug + '.json';
+}
+
+function tileKind(tile) {
+	if (typeof tile === 'string')
+		return 'text';
+	if (!tile || typeof tile !== 'object')
+		return null;
+	for (const kind of ['text', 'image', 'audio', 'html'])
+		if (kind in tile)
+			return kind;
+	return null;
+}
+
+// What the maker and publish-game.sh refuse, refused here too. Every one of
+// these would be silent on the players' screens: a wall that is not four groups
+// of four, a sequence whose solution is its theme rather than its own fourth
+// clue (the app marks the right answer wrong and accepts the theme), a vowel
+// category of five words (the round reads four and moves on, so the fifth can
+// never be reached).
+function checkGame(game) {
+	const errors = [];
+	const warnings = [];
+	if (!game || typeof game !== 'object' || Array.isArray(game))
+		return { errors: ['the game must be a JSON object'], warnings };
+
+	const meta = game.meta || {};
+	const skill = meta.skill == null ? '' : String(meta.skill).toLowerCase();
+	if (skill && !['easy', 'standard', 'hard'].includes(skill))
+		errors.push('meta.skill must be easy, standard or hard');
+	if (meta.teams != null && ![1, 2].includes(Number(meta.teams)))
+		errors.push('meta.teams must be 1 or 2');
+	if (Array.isArray(meta.stages) &&
+		meta.stages.some((s) => !STAGE_NAMES.includes(String(s).toLowerCase())))
+		errors.push('meta.stages may only name connections, sequences, wall, vowels');
+
+	let rounds = 0;
+	for (const round of ['connections', 'sequences']) {
+		const list = game[round];
+		if (list == null)
+			continue;
+		if (!Array.isArray(list)) {
+			errors.push(round + ' must be a list');
+			continue;
+		}
+		rounds += list.length;
+		list.forEach((puzzle, i) => {
+			const where = round + ' ' + (i + 1);
+			if (!puzzle || typeof puzzle !== 'object')
+				return errors.push(where + ' is not an object');
+			if (!String(puzzle.solution == null ? '' : puzzle.solution).trim())
+				errors.push(where + ' has no solution');
+			if (!Array.isArray(puzzle.data) || puzzle.data.length !== 4)
+				return errors.push(where + ' needs exactly 4 clues');
+			puzzle.data.forEach((tile, j) => {
+				const kind = tileKind(tile);
+				if (!kind)
+					return errors.push(where + ', clue ' + (j + 1) +
+						' is not a clue (text, image, audio or html)');
+				if (kind === 'image' || kind === 'audio') {
+					const value = String(tile[kind]);
+					if (!/^https?:/i.test(value) && !/^data:/i.test(value))
+						errors.push(where + ', clue ' + (j + 1) + ' has a ' + kind +
+							' that is neither a URL nor a data: URI');
+				}
+			});
+			if (round !== 'sequences' || !Array.isArray(puzzle.data))
+				return;
+			const fourth = puzzle.data[3];
+			const text = typeof fourth === 'string' ? fourth
+				: (fourth && typeof fourth === 'object' ? fourth.text : null);
+			const want = String(puzzle.solution == null ? '' : puzzle.solution).trim();
+			if (typeof text === 'string' && text.trim() &&
+				text.trim().toLowerCase() !== want.toLowerCase())
+				errors.push(where + ': a sequence answers with its own fourth clue, so ' +
+					'solution should be ' + JSON.stringify(text.trim()) +
+					' rather than ' + JSON.stringify(want));
+			if (typeof text !== 'string')
+				warnings.push(where + ': the fourth clue is not text, so its solution ' +
+					'cannot be checked against it');
+		});
+	}
+
+	if (game.walls != null) {
+		if (!Array.isArray(game.walls))
+			errors.push('walls must be a list');
+		else {
+			rounds += game.walls.length;
+			game.walls.forEach((wall, i) => {
+				const where = 'wall ' + (i + 1);
+				if (!wall || typeof wall !== 'object')
+					return errors.push(where + ' is not an object');
+				const groups = wall.groups || wall;
+				if (!Array.isArray(groups) || groups.length !== 4)
+					return errors.push(where + ' needs exactly 4 groups');
+				const seen = new Set();
+				groups.forEach((group, g) => {
+					if (!group || typeof group !== 'object')
+						return errors.push(where + ' group ' + (g + 1) + ' is not an object');
+					if (!String(group.solution == null ? '' : group.solution).trim())
+						errors.push(where + ' group ' + (g + 1) + ' has no category');
+					if (!Array.isArray(group.data) || group.data.length !== 4)
+						return errors.push(where + ' group ' + (g + 1) +
+							' needs exactly 4 tiles');
+					group.data.forEach((tile, j) => {
+						const kind = tileKind(tile);
+						if (!kind)
+							errors.push(where + ' group ' + (g + 1) + ', tile ' + (j + 1) +
+								' is not a clue');
+						const text = typeof tile === 'string' ? tile
+							: (tile && typeof tile === 'object' ? tile.text : null);
+						if (typeof text !== 'string')
+							return;
+						const key = text.trim().toLowerCase();
+						if (seen.has(key))
+							warnings.push(where + ' repeats the tile ' +
+								JSON.stringify(text.trim()));
+						seen.add(key);
+					});
+				});
+				if (wall.perm != null) {
+					const perm = Array.isArray(wall.perm) ? wall.perm.map(Number) : null;
+					const ok = perm && perm.length === 16 &&
+						perm.slice(0).sort((a, b) => a - b).join(',') ===
+						[...Array(16).keys()].join(',');
+					if (!ok)
+						errors.push(where + "'s perm must be the sixteen tile positions, " +
+							'each of them once');
+				}
+			});
+		}
+	}
+
+	if (game.vowels != null) {
+		if (!Array.isArray(game.vowels))
+			errors.push('vowels must be a list');
+		else {
+			rounds += game.vowels.length;
+			game.vowels.forEach((category, i) => {
+				const where = 'vowel category ' + (i + 1);
+				if (!category || typeof category !== 'object')
+					return errors.push(where + ' is not an object');
+				if (!String(category.desc == null ? '' : category.desc).trim())
+					errors.push(where + ' has no description');
+				if (!Array.isArray(category.data) || category.data.length !== 4)
+					return errors.push(where + ' needs exactly 4 words — the round reads ' +
+						'four and moves on to the next category');
+				category.data.forEach((item, j) => {
+					const solution = typeof item === 'string' ? item
+						: (item && typeof item === 'object' ? item.solution : null);
+					if (!String(solution == null ? '' : solution).trim())
+						errors.push(where + ', word ' + (j + 1) + ' has no answer');
+					if (item && typeof item === 'object' && item.clue != null &&
+						!String(item.clue).trim())
+						errors.push(where + ', word ' + (j + 1) + ' has an empty clue');
+				});
+			});
+		}
+	}
+
+	if (rounds === 0)
+		errors.push('the game has no rounds at all');
+
+	// The last word belongs to the app: if its own parser will not build the
+	// game, nothing else matters.
+	if (errors.length === 0) {
+		try {
+			const state = new game_GameState(parseGame(game));
+			const stages = state.getEnabledStages();
+			if (stages.length === 0)
+				errors.push('none of the rounds in this game can be played');
+			else
+				warnings.push('the app reads it as ' +
+					stages.map((s) => s.count + ' ' + s.name).join(', '));
+		} catch (err) {
+			errors.push('the app cannot read this game: ' + err.message);
+		}
+	}
+	return { errors, warnings };
+}
+
+// A picture or a music clip, brought into the game file. The maker resizes and
+// transcodes; here the file goes in as it came, so a game published this way
+// carries whatever the sender's files weigh.
+async function inlineOne(url, kind) {
+	const response = await fetch(url, {
+		redirect: 'follow',
+		headers: { 'User-Agent': 'pi-connect-relay/1.0 (+connect.raguenaud.org)' }
+	});
+	if (!response.ok)
+		throw new Error(url + ' answered ' + response.status);
+	const type = (response.headers.get('content-type') || '').split(';')[0].trim();
+	if (kind === 'audio' && !type.startsWith('audio/'))
+		throw new Error(url + ' is ' + (type || 'of no known type') + ', not an audio ' +
+			'file — the relay can only take a direct recording, not a page or a ' +
+			'video service');
+	if (kind === 'image' && type && !type.startsWith('image/'))
+		throw new Error(url + ' is ' + type + ', not an image');
+	const bytes = Buffer.from(await response.arrayBuffer());
+	if (bytes.length === 0)
+		throw new Error(url + ' is empty');
+	if (bytes.length > MAX_MEDIA_FILE)
+		throw new Error(url + ' is ' + Math.round(bytes.length / 1024) + ' KiB, over the ' +
+			Math.round(MAX_MEDIA_FILE / 1024 / 1024) + ' MiB one file may be');
+	return 'data:' + (type || (kind === 'audio' ? 'audio/mpeg' : 'image/png')) +
+		';base64,' + bytes.toString('base64');
+}
+
+async function embedGame(game, warnings) {
+	const tiles = [];
+	for (const round of ['connections', 'sequences'])
+		for (const puzzle of (game[round] || []))
+			for (const tile of ((puzzle || {}).data || []))
+				tiles.push(tile);
+	for (const wall of (game.walls || []))
+		for (const group of ((wall || {}).groups || []))
+			for (const tile of ((group || {}).data || []))
+				tiles.push(tile);
+	let images = 0;
+	let clips = 0;
+	let bytes = 0;
+	for (const tile of tiles) {
+		if (!tile || typeof tile !== 'object')
+			continue;
+		for (const kind of ['image', 'audio']) {
+			const value = tile[kind];
+			if (typeof value !== 'string' || !/^https?:/i.test(value))
+				continue;
+			const data = await inlineOne(value, kind);
+			bytes += data.length;
+			if (kind === 'audio')
+				clips++;
+			else
+				images++;
+			tile[kind] = data;
+			break;
+		}
+	}
+	if (images || clips)
+		warnings.push('pulled ' + images + ' picture' + (images === 1 ? '' : 's') +
+			' and ' + clips + ' music clip' + (clips === 1 ? '' : 's') +
+			' into the game (' + Math.round(bytes / 1024) + ' KiB), so it stands alone');
+	return images + clips;
+}
+
+function playUrl(req, slug) {
+	const host = req.headers.host || 'connect.raguenaud.org';
+	return 'https://' + host + '/?game=' + entryFor(slug);
+}
+
+function listGames(req, res) {
+	const items = readIndex();
+	const listed = new Set(items.map((i) => String(i.file || '')));
+	let files = [];
+	try {
+		files = external_node_fs_namespaceObject.readdirSync(GAMES_DIR)
+			.filter((f) => f.endsWith('.json') && f !== 'index.json');
+	} catch (err) {
+		files = [];
+	}
+	const orphans = files.filter((f) => !listed.has(entryFor(f.slice(0, -5))));
+	sendJson(res, 200, {
+		games: items.map((item) => {
+			const slug = String(item.file || '').split('/').pop().slice(0, -5);
+			let bytes = null;
+			try {
+				bytes = external_node_fs_namespaceObject.statSync(external_node_path_namespaceObject.join(GAMES_DIR, slug + '.json')).size;
+			} catch (err) {
+				bytes = null;
+			}
+			return { slug, name: item.name, description: item.description, bytes,
+				file: item.file, play: 'https://' + (req.headers.host ||
+					'connect.raguenaud.org') + '/?game=' + item.file };
+		}),
+		orphans,
+		dir: GAMES_DIR
+	});
+}
+
+function getGame(req, res, slug) {
+	if (!SLUG_RE.test(slug))
+		return sendJson(res, 400, { error: 'that is not a slug' });
+	let text;
+	try {
+		text = external_node_fs_namespaceObject.readFileSync(external_node_path_namespaceObject.join(GAMES_DIR, slug + '.json'), 'utf8');
+	} catch (err) {
+		return sendJson(res, 404, { error: 'no game called ' + slug });
+	}
+	res.writeHead(200, { 'Content-Type': 'application/json',
+		'Cache-Control': 'no-store' });
+	res.end(text);
+}
+
+function removeGame(req, res, slug) {
+	if (!SLUG_RE.test(slug))
+		return sendJson(res, 400, { error: 'that is not a slug' });
+	const file = external_node_path_namespaceObject.join(GAMES_DIR, slug + '.json');
+	if (!external_node_fs_namespaceObject.existsSync(file))
+		return sendJson(res, 404, { error: 'no game called ' + slug });
+	external_node_fs_namespaceObject.unlinkSync(file);
+	const items = readIndex().filter((i) => String(i.file || '') !== entryFor(slug));
+	writeIndex(items);
+	log('game ' + slug + ': removed, ' + items.length + ' published game(s) left');
+	sendJson(res, 200, { removed: slug, games: items.length });
+}
+
+// The body is either the envelope {name, slug, description, skill, embed, game}
+// or the game spec on its own, with the rest in the query string — so an agent
+// can post the file it just wrote without wrapping it in anything.
+async function publishGame(req, res, url) {
+	const body = await readJson(req, MAX_GAME_BODY);
+	if (!body)
+		return sendJson(res, 413, { error: 'the body is not JSON, or is over ' +
+			Math.round(MAX_GAME_BODY / 1024 / 1024) + ' MiB' });
+	const envelope = (body.game && typeof body.game === 'object' &&
+		!Array.isArray(body.game)) ? body : { game: body };
+	const game = envelope.game;
+	if (!game || typeof game !== 'object' || Array.isArray(game))
+		return sendJson(res, 400, { error: 'no game in the body' });
+
+	const query = url.searchParams;
+	const name = String(envelope.name || query.get('name') || '').trim();
+	const slug = String(envelope.slug || query.get('slug') || slugify(name))
+		.trim().toLowerCase();
+	if (!SLUG_RE.test(slug))
+		return sendJson(res, 400, { error: 'a slug is lowercase letters, digits and ' +
+			'dashes, starting with a letter or digit — ' + JSON.stringify(slug) +
+			' will not do' });
+	const description = String(envelope.description || envelope.desc ||
+		query.get('desc') ||
+		'Added by the publishing API on ' + new Date().toISOString().slice(0, 10)).trim();
+	const skill = String(envelope.skill || query.get('skill') || '').trim().toLowerCase();
+	if (skill && !['easy', 'standard', 'hard'].includes(skill))
+		return sendJson(res, 400, { error: 'skill must be easy, standard or hard' });
+	if (skill)
+		game.meta = Object.assign({}, game.meta, { skill: skill });
+	const replace = envelope.replace === true || query.get('replace') === 'true';
+	const embed = envelope.embed !== false && query.get('embed') !== 'false';
+
+	const file = external_node_path_namespaceObject.join(GAMES_DIR, slug + '.json');
+	const existed = external_node_fs_namespaceObject.existsSync(file);
+	if (existed && !replace)
+		return sendJson(res, 409, { error: 'a game called ' + slug + ' is already ' +
+			'published', hint: 'send "replace": true to overwrite it' });
+
+	const verdict = checkGame(game);
+	if (verdict.errors.length)
+		return sendJson(res, 400, { error: 'this game would not play',
+			problems: verdict.errors });
+	if (embed) {
+		try {
+			await embedGame(game, verdict.warnings);
+		} catch (err) {
+			return sendJson(res, 400, { error: 'could not bring the media into the ' +
+				'game: ' + err.message });
+		}
+	}
+
+	const text = JSON.stringify(game, null, 1);
+	const bytes = Buffer.byteLength(text);
+	if (bytes > 3 * 1024 * 1024)
+		verdict.warnings.push('the game is ' + (bytes / 1024 / 1024).toFixed(1) +
+			' MiB, and every device at the table downloads all of it. The maker ' +
+			'shrinks pictures to 256px and transcodes music, which needs sharp and ' +
+			'ffmpeg and neither is on this box — so send smaller files, or build ' +
+			'the game with tools/publish-game.sh and post the result here.');
+	if (bytes > MAX_GAME_BODY)
+		return sendJson(res, 413, { error: 'the game is ' + Math.round(bytes / 1024 / 1024) +
+			' MiB, over the ' + Math.round(MAX_GAME_BODY / 1024 / 1024) + ' MiB it may be' });
+	const temp = file + '.tmp';
+	external_node_fs_namespaceObject.writeFileSync(temp, text);
+	external_node_fs_namespaceObject.renameSync(temp, file);
+
+	const items = readIndex().filter((i) => String(i.file || '') !== entryFor(slug));
+	items.push({ name: name || slug, file: entryFor(slug), description });
+	writeIndex(items);
+
+	log('game ' + slug + ': ' + (existed ? 'replaced' : 'published') + ', ' + bytes +
+		' bytes, ' + items.length + ' published game(s)');
+	sendJson(res, existed ? 200 : 201, {
+		slug, name: name || slug, description,
+		file: entryFor(slug), bytes, games: items.length,
+		play: playUrl(req, slug),
+		launcher: 'https://' + (req.headers.host || 'connect.raguenaud.org') + '/',
+		warnings: verdict.warnings
+	});
+}
+
 // ---------------------------------------------------------------------- http
 function sendJson(res, code, body) {
 	const text = JSON.stringify(body);
@@ -2103,13 +2543,13 @@ function sendJson(res, code, body) {
 	res.end(text);
 }
 
-function readJson(req) {
+function readJson(req, limit = MAX_BODY) {
 	return new Promise((resolve) => {
 		let size = 0;
 		const parts = [];
 		req.on('data', (chunk) => {
 			size += chunk.length;
-			if (size > MAX_BODY) {
+			if (size > limit) {
 				req.destroy();
 				resolve(null);
 				return;
@@ -2322,6 +2762,18 @@ const server = external_node_http_namespaceObject.createServer((req, res) => {
 		return sendJson(res, 200, { ok: true, rooms: ROOMS.size });
 	if (req.method === 'GET' && path === '/live/events')
 		return events(req, res, url.searchParams);
+	if (path === '/api/games' || path.startsWith('/api/games/')) {
+		const slug = decodeURIComponent(path.slice('/api/games/'.length));
+		if (req.method === 'GET' && !slug)
+			return listGames(req, res);
+		if (req.method === 'GET' && slug)
+			return getGame(req, res, slug);
+		if (req.method === 'POST' && !slug)
+			return publishGame(req, res, url).catch(() => sendJson(res, 500, {}));
+		if (req.method === 'DELETE' && slug)
+			return removeGame(req, res, slug);
+		return sendJson(res, 405, { error: 'not allowed' });
+	}
 	if (req.method === 'POST') {
 		if (path === '/live/create')
 			return create(req, res).catch(() => sendJson(res, 500, {}));

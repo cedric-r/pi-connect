@@ -61,6 +61,9 @@ User=www-data
 Group=www-data
 Environment=LIVE_HOST=127.0.0.1
 Environment=LIVE_PORT=8130
+# Where a game posted to /api/games is installed. www-data is in the
+# webdeploy group, which owns games/published, so it can write there.
+Environment=GAMES_DIR=/var/www/connect.raguenaud.org/games/published
 ExecStart=/opt/connect-live/node/bin/node /opt/connect-live/relay.cjs
 Restart=always
 RestartSec=2
@@ -90,5 +93,8 @@ echo -n "  without a password: "
 curl -s -o /dev/null -w '%{http_code} (401 expected)\n' --resolve "$SITE:443:57.129.12.177" "https://$SITE/live/health"
 echo -n "  with the password:  "
 curl -s --resolve "$SITE:443:57.129.12.177" -u "connect:${CONNECT_PASSWORD:-}" "https://$SITE/live/health"
+echo
+echo -n "  publishing API:     "
+curl -s --resolve "$SITE:443:57.129.12.177" -u "connect:${CONNECT_PASSWORD:-}" "https://$SITE/api/games"
 echo
 echo "  live tables are up at https://$SITE/"
