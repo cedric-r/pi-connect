@@ -1,12 +1,1 @@
-[
-  {
-    "name": "Only Connect — Round 3 (just the wall, one team)",
-    "file": "games/round3-wall.json",
-    "description": "The wall from the screenshot. One wall, played solo."
-  },
-  {
-    "name": "Practice game (all four rounds)",
-    "file": "games/practice.json",
-    "description": "Two connections, two sequences, one wall and two vowel categories, for two teams."
-  }
-]
+[]
