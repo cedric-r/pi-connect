@@ -4382,7 +4382,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         className: "modal-header"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h5", {
         className: "modal-title"
-      }, "Pi Connect"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+      }, "Pi Connect", ' · ', /*#__PURE__*/(react_production_min_namespaceFn().createElement)("small", {
+        className: "text-muted ml-2",
+        style: {
+          fontSize: '13px'
+        },
+        title: 'Built ' + "2026-12-20 12:23"
+      }, "83a3ef1")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4842,7 +4848,15 @@ var GameUI = /*#__PURE__*/function (_Component) {
           fontSize: '13px',
           padding: '7px 8px'
         }
-      }, skill.label)), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "d-flex align-items-center ml-2",
+        title: 'Build ' + "83a3ef1" + ', built ' + "2026-12-20 12:23"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+        className: "text-muted",
+        style: {
+          fontSize: '12px'
+        }
+      }, "83a3ef1")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
