@@ -1023,6 +1023,46 @@ class GameState {
 		}
 		return found;
 	}
+	// The vowels round's own advance: the next clue, or the next category,
+	// or the end of the round. The Next button uses it, and so does the end
+	// of a question — an answered question should not need a press, because
+	// the round's clock is running the whole time it is up.
+	getVowelsNextClue() {
+		if (this.stage != GameState.STAGE_VOWELS)
+			return this;
+		if (this.substage == GameState.SUBSTAGE_CATEGORY)
+			// The clue goes up and the round's clock starts with it — one
+			// clock for the whole round, across every category. A later Next
+			// leaves a running clock exactly where it is.
+			return immutability_helper_default()()(this, {
+				substage: { $set: GameState.SUBSTAGE_MAIN }
+			}).getStartTimer();
+		if (this.clueIndex < 3)
+			return immutability_helper_default()()(this, {
+				substage: { $set: GameState.SUBSTAGE_MAIN },
+				isRevealed: { $set: false },
+				clueIndex: { $set: this.clueIndex + 1 }
+			});
+		// The last clue of the category. On to the next category — and if
+		// that was the last one the round is over: the last clue stays up
+		// with its answer, and the round is recorded, because nothing else
+		// would record it and the game would not know it had been played.
+		if (this.puzzleIndex >= this.game.vowels.length - 1)
+			return immutability_helper_default()()(this.getRecordPlayed(), {
+				substage: { $set: GameState.SUBSTAGE_MAIN },
+				isRevealed: { $set: true }
+			});
+		// The category being left is the one that has been played: record it
+		// before moving the index on. Recording after the move counted the
+		// next category and never the first, so the round could never be
+		// complete and the game never knew it had been played.
+		return immutability_helper_default()()(this.getRecordPlayed(), {
+			substage: { $set: GameState.SUBSTAGE_CATEGORY },
+			isRevealed: { $set: false },
+			puzzleIndex: { $set: this.puzzleIndex + 1 },
+			clueIndex: { $set: 0 },
+		});
+	}
 	getNext() {
 		if (!this.isNextEnabled())
 			return this;
@@ -1038,27 +1078,8 @@ class GameState {
 				turn: { $set: 0 }
 			}).getEnterStage(stages[pos + 1].id);
 		}
-		if (this.stage == GameState.STAGE_VOWELS) {
-			if (this.substage == GameState.SUBSTAGE_CATEGORY)
-				// The clue goes up and the round's clock starts with it — one
-				// clock for the whole round, across every category. A later
-				// Next leaves a running clock exactly where it is.
-				return immutability_helper_default()()(this, {
-					substage: { $set: GameState.SUBSTAGE_MAIN }
-				}).getStartTimer();
-			if (this.clueIndex == 3)
-				return immutability_helper_default()()(this, {
-					substage: { $set: GameState.SUBSTAGE_CATEGORY },
-					isRevealed: { $set: false },
-					puzzleIndex: { $set: this.puzzleIndex + 1 },
-					clueIndex: { $set: 0 },
-				}).getRecordPlayed();
-			return immutability_helper_default()()(this, {
-				substage: { $set: GameState.SUBSTAGE_MAIN },
-				isRevealed: { $set: false },
-				clueIndex: { $set: this.clueIndex + 1 }
-			});
-		}
+		if (this.stage == GameState.STAGE_VOWELS)
+			return this.getVowelsNextClue();
 		if (this.stage == GameState.STAGE_WALL &&
 				this.wall.found.length != 4)
 			return this.getReveal();
@@ -1177,10 +1198,12 @@ class GameState {
 			});
 		}
 		if (this.stage == GameState.STAGE_VOWELS)
-			return immutability_helper_default()()(this.getIncScore(this.turn, 1,
-					this.getCurrentSolutionText()), {
-				isRevealed: { $set: true }
-			});
+			// Answered, so the question is over and the next clue goes up in
+			// the same move — there is no Next to press, and the clock is
+			// running the whole time. What a reveal would have shown goes in
+			// the verdict instead.
+			return this.getIncScore(this.turn, 1,
+				this.getCurrentSolutionText()).getVowelsNextClue();
 		console.error(`unrecognized stage ${this.stage}`);
 		return this;
 	}
@@ -1213,21 +1236,19 @@ class GameState {
 				isRevealed: { $set: true }
 			});
 		if (this.stage == GameState.STAGE_VOWELS) {
-			if (this.substage == GameState.SUBSTAGE_MAIN &&
-					this.getNumTeams() < 2)
-				return immutability_helper_default()()(this, {
-					isRevealed: { $set: true }
-				});
+			// A wrong buzz is the one thing that does not end the question:
+			// it hands the rest of it to the other team.
 			if (this.substage == GameState.SUBSTAGE_BUZZED)
 				return immutability_helper_default()()(
 					this.getIncScore(this.turn, -1,
 						'buzzed and wrong').getChangeTurn(), {
 					substage: { $set: GameState.SUBSTAGE_SECONDARY }
 				});
-			if (this.substage == GameState.SUBSTAGE_SECONDARY)
-				return immutability_helper_default()()(this, {
-					isRevealed: { $set: true }
-				});
+			if ((this.substage == GameState.SUBSTAGE_MAIN &&
+					this.getNumTeams() < 2) ||
+					this.substage == GameState.SUBSTAGE_SECONDARY)
+				// Nobody got it, so the question is over: on to the next clue.
+				return this.getVowelsNextClue();
 			console.error(`unrecognized substage ${this.substage}`);
 		}
 		console.error(`unrecognized stage ${this.stage}`);
@@ -1687,14 +1708,22 @@ function judgeAnswer(game, given, forced) {
 	const said = given ? ` You said \u201c${given}\u201d.` : '';
 	// A right answer goes straight back to the board, so the solution goes in
 	// the verdict too — unless they said it, in which case it says nothing new.
-	const solution = ok ? game.getCurrentSolutionText() : '';
+	// A question that ends unanswered has to say what the answer was as well,
+	// wherever the board moves straight on: a vowels question is over the
+	// moment it is marked, so the verdict is the only place left to see it.
+	// A missed connection or wall keeps its reveal up, so there it stays
+	// short. A question that merely passes does not give the answer away at
+	// all: the other team still has it.
+	const solution = game.getCurrentSolutionText();
 	const differs = ok && solution &&
 		game_GameState.NormaliseAnswer(given) != game_GameState.NormaliseAnswer(solution);
+	const lost = !ok && !passes && solution &&
+		game.stage == game_GameState.STAGE_VOWELS;
 	const message = ok ?
 		`Correct — ${points} point${points == 1 ? '' : 's'}.` + said +
 			(differs ? ` It was: ${solution}.` : '')
 		: passes ? 'Not it — over to the other team.' + said
-		: 'Not it.' + said;
+		: 'Not it.' + said + (lost ? ` It was: ${solution}.` : '');
 	return { ok: ok, message: message, given: given };
 }
 
