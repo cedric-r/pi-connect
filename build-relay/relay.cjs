@@ -2171,9 +2171,16 @@ function readIndex() {
 }
 
 function writeIndex(items) {
+	// 664, not the umask's 644. publish-game.sh writes this file over ssh as
+	// cedric and the relay writes it as www-data; both are in webdeploy, so the
+	// group bit is what lets either one overwrite what the other wrote. Without
+	// it the first API publish leaves the ssh path refused for good. It is a
+	// chmod and not a mode on the write, because a mode is masked by the
+	// process umask — 022 here — and lands 644 anyway.
 	const temp = GAMES_INDEX + '.tmp';
 	external_node_fs_namespaceObject.writeFileSync(temp, JSON.stringify(items, null, 2));
 	external_node_fs_namespaceObject.renameSync(temp, GAMES_INDEX);
+	external_node_fs_namespaceObject.chmodSync(GAMES_INDEX, 0o664);
 }
 
 function entryFor(slug) {
@@ -2622,9 +2629,12 @@ async function publishGame(req, res, url) {
 	if (bytes > MAX_GAME_BODY)
 		return sendJson(res, 413, { error: 'the game is ' + Math.round(bytes / 1024 / 1024) +
 			' MiB, over the ' + Math.round(MAX_GAME_BODY / 1024 / 1024) + ' MiB it may be' });
+	// Same reason as writeIndex: a game written here must stay writable by the
+	// ssh publishing path, and the other way round.
 	const temp = file + '.tmp';
 	external_node_fs_namespaceObject.writeFileSync(temp, text);
 	external_node_fs_namespaceObject.renameSync(temp, file);
+	external_node_fs_namespaceObject.chmodSync(file, 0o664);
 
 	const items = readIndex().filter((i) => String(i.file || '') !== entryFor(slug));
 	items.push({ name: name || slug, file: entryFor(slug), description });

@@ -196,6 +196,10 @@ echo
 echo "=== publishing to $SITE ==="
 ssh "$HOST" "mkdir -p '$PUBLISHED' && chmod 2775 '$PUBLISHED'"
 scp -q "$TMP/$SLUG.json" "$HOST:$PUBLISHED/$SLUG.json"
+# scp lands the file 644. The relay runs as www-data and rewrites a game when
+# the API replaces one, so it has to be group-writable, exactly as what the
+# relay writes has to be for this path. Both users are in webdeploy.
+ssh "$HOST" "chmod 664 '$PUBLISHED/$SLUG.json'"
 fetch_index
 merge_index add
 
