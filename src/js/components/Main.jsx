@@ -95,6 +95,10 @@ class GameUI extends Component {
 			answerText: '',
 			answerVerdict: null,
 			showScores: false,
+			// the game being played, so a finished one can hand over
+			currentGameFile: null,
+			currentGameName: null,
+			notice: null,
 		};
 
 		this.timerInput = React.createRef();
@@ -115,6 +119,7 @@ class GameUI extends Component {
 		}
 
 		this.gamepadsPrev = [];
+		this.isAdvancing = false;
 
 		this.handleCoinToss = this.handleCoinToss.bind(this);
 		this.onFrame = this.onFrame.bind(this);
@@ -147,6 +152,7 @@ class GameUI extends Component {
 		this.handleAnswerKeyDown = this.handleAnswerKeyDown.bind(this);
 		this.handleAnswerCheck = this.handleAnswerCheck.bind(this);
 		this.handleAnswerSkip = this.handleAnswerSkip.bind(this);
+		this.advanceToNextGame = this.advanceToNextGame.bind(this);
 		this.handleEnterScores = this.handleEnterScores.bind(this);
 		this.handleExitScores = this.handleExitScores.bind(this);
 		this.handleUrlChange = this.handleUrlChange.bind(this);
@@ -179,6 +185,18 @@ class GameUI extends Component {
 			before.substage != after.substage;
 		if (!movedOn)
 			return;
+		// A finished game hands over as soon as they are back at the chooser,
+		// so the last answer stays on screen long enough to be read.
+		if (after.substage == GameState.SUBSTAGE_CHOOSE &&
+				after.isGameComplete() && !this.isAdvancing) {
+			this.advanceToNextGame();
+			return;
+		}
+		const notice = this.state.notice;
+		if (notice && notice.for != questionIdentity(after)) {
+			this.setState({ notice: null });
+			return;
+		}
 		const verdict = this.state.answerVerdict;
 		if (verdict && verdict.for == questionIdentity(after))
 			return;
@@ -229,7 +247,7 @@ class GameUI extends Component {
 	}
 
 	// Build the launcher state for a loaded raw game file.
-	pendingFromRaw(raw, name) {
+	pendingFromRaw(raw, name, file) {
 		const probe = new GameState(parseGame(raw));
 		const available = probe.getEnabledStages().map((s) => s.name);
 		let stages = available;
@@ -249,7 +267,7 @@ class GameUI extends Component {
 				skill = this.deepLink.skill;
 		}
 		return {
-			pending: { name, raw },
+			pending: { name, raw, file: file || null },
 			pendingError: null,
 			availableStages: available,
 			stageChoices: stages,
@@ -262,7 +280,8 @@ class GameUI extends Component {
 		fetch(file, { cache: 'no-store' })
 			.then((resp) => (resp.ok ? resp.json() : Promise.reject(
 				new Error(`HTTP ${resp.status}`))))
-			.then((raw) => this.setState(this.pendingFromRaw(raw, name || file)))
+			.then((raw) => this.setState(
+				this.pendingFromRaw(raw, name || file, file)))
 			.catch((err) => this.setState({
 				pendingError: `Could not load ${file} (${err.message}).`,
 			}));
@@ -423,6 +442,9 @@ class GameUI extends Component {
 		this.setState({
 			game: new GameState(parseGame(withMeta)),
 			showConfig: false,
+			currentGameFile: (state.pending && state.pending.file) || null,
+			currentGameName: state.pending ? state.pending.name : null,
+			notice: null,
 		});
 	}
 
@@ -644,6 +666,49 @@ class GameUI extends Component {
 				$set: (state.gamepads[gamepadId].teamId + 1) % 2
 			} } }
 		}));
+	}
+
+	// The next game in the launcher's list, started automatically once this one
+	// is finished. The number of teams and the skill level carry over; the
+	// rounds come from the next game's own file.
+	advanceToNextGame() {
+		const games = this.state.games || [];
+		const current = this.state.currentGameFile;
+		if (!current || games.length < 2) {
+			this.isAdvancing = false;
+			return;
+		}
+		const pos = games.findIndex((g) => g.file === current);
+		const next = games[(pos + 1) % games.length];
+		if (!next || !next.file || next.file === current) {
+			this.isAdvancing = false;
+			return;
+		}
+		this.isAdvancing = true;
+		const teams = this.state.game.getNumTeams();
+		const skill = this.state.game.getSkillName();
+		fetch(next.file, { cache: 'no-store' })
+			.then((resp) => (resp.ok ? resp.json() : Promise.reject(
+				new Error(`HTTP ${resp.status}`))))
+			.then((raw) => {
+				const withMeta = applyLauncherSettings(raw, null, teams, skill);
+				const game = new GameState(parseGame(withMeta));
+				this.isAdvancing = false;
+				this.setState({
+					game: game,
+					currentGameFile: next.file,
+					currentGameName: next.name,
+					answerText: '',
+					answerVerdict: null,
+					notice: {
+						text: `That's the game — starting “${next.name}”.`,
+						for: questionIdentity(game)
+					}
+				});
+			})
+			.catch(() => {
+				this.isAdvancing = false;
+			});
 	}
 
 	// ------------------------------------------------------------------ render
@@ -1070,6 +1135,13 @@ class GameUI extends Component {
 			</div>
 			{panel}
 			{answerBar}
+			{ (!this.state.notice) ? null : (
+				<div className="row no-gutters">
+					<div className="col text-center text-muted">
+						{this.state.notice.text}
+					</div>
+				</div>
+			) }
 			<footer className="">
 				<div className="btn-toolbar w-100">
 					<div className="btn-group mr-2">

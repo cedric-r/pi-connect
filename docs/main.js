@@ -1922,6 +1922,9 @@ class GameState {
 		// every score change, in order: { team, points, round, label }
 		this.scoreLog = [];
 		this.chosen = [];
+		// { round name: [puzzle indices played] } — 'chosen' only covers the
+		// round in front of them, which cannot say whether the game is over.
+		this.played = {};
 	}
 	// How many teams are playing: 1 for a solo attempt at the puzzles, 2 for the
 	// usual head-to-head. Set with meta.teams or meta.singleTeam.
@@ -2046,6 +2049,30 @@ class GameState {
 	getCurrentSolutionText() {
 		const answers = this.getCurrentAnswers();
 		return answers.length > 0 ? answers[0] : '';
+	}
+	// ---- how far through the game they are --------------------------------
+	getRecordPlayed() {
+		const name = this.getStageName(this.stage);
+		if (!name)
+			return this;
+		const played = Object.assign({}, this.played);
+		const list = (played[name] || []).slice(0);
+		if (!list.includes(this.puzzleIndex))
+			list.push(this.puzzleIndex);
+		played[name] = list;
+		return immutability_helper_default()()(this, { played: { $set: played } });
+	}
+	getPlayedCount(stage) {
+		return ((this.played || {})[stage.name] || []).length;
+	}
+	// Every round this game plays, and every puzzle in each of them, has been
+	// played. A wall counts only once its four groups are in, not when it is
+	// merely opened.
+	isGameComplete() {
+		const stages = this.getEnabledStages();
+		if (stages.length == 0)
+			return false;
+		return stages.every((s) => this.getPlayedCount(s) >= s.count);
 	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
@@ -2295,11 +2322,13 @@ class GameState {
 		if (!this.chosen.includes(puzzleIndex))
 			chosen.push(puzzleIndex);
 		const timeout = this.getTimeout();
-		return immutability_helper_default()()(this.getResetMicro(timeout).getStartTimer(), {
+		const started = immutability_helper_default()()(this.getResetMicro(timeout).getStartTimer(), {
 			substage: { $set: substage },
 			puzzleIndex: { $set: puzzleIndex },
 			chosen: { $set: chosen }
 		});
+		return (this.stage == GameState.STAGE_WALL) ? started :
+			started.getRecordPlayed();
 	}
 	static GetCompleteFound(prevFound) {
 		const found = prevFound.slice(0);
@@ -2332,7 +2361,7 @@ class GameState {
 					isRevealed: { $set: false },
 					puzzleIndex: { $set: this.puzzleIndex + 1 },
 					clueIndex: { $set: 0 },
-				});
+				}).getRecordPlayed();
 			return immutability_helper_default()()(this, {
 				substage: { $set: GameState.SUBSTAGE_MAIN },
 				isRevealed: { $set: false },
@@ -2404,7 +2433,7 @@ class GameState {
 			return this;
 		if (this.stage == GameState.STAGE_WALL &&
 				this.wall.found.length != 4)
-			return immutability_helper_default()()(this.getStopTimer(), {
+			return immutability_helper_default()()(this.getStopTimer().getRecordPlayed(), {
 				wall: {
 					found: {
 						$set: GameState.GetCompleteFound(this.wall.found)
@@ -2504,6 +2533,10 @@ class GameState {
 		});
 	}
 	getChoose(index) {
+		// The chooser greys out the puzzles already played; this makes the
+		// greyed tile inert as well, so a round cannot be reopened by accident.
+		if (this.chosen.includes(index))
+			return this;
 		return this.getStartRound(index);
 	}
 	getWallClick(index) {
@@ -2539,7 +2572,7 @@ class GameState {
 			const inc = found.length - this.wall.found.length;
 			const done = found.length == 4;
 			return immutability_helper_default()()(
-				(done ? this.getStopTimer() : this)
+				(done ? this.getStopTimer().getRecordPlayed() : this)
 				.getIncScore(this.turn, inc, 'group found'), {
 				wall: {
 					selected: { $set: [] },
@@ -2831,7 +2864,11 @@ var GameUI = /*#__PURE__*/function (_Component) {
       // the answer box (connections, sequences and vowels)
       answerText: '',
       answerVerdict: null,
-      showScores: false
+      showScores: false,
+      // the game being played, so a finished one can hand over
+      currentGameFile: null,
+      currentGameName: null,
+      notice: null
     };
     _this.timerInput = /*#__PURE__*/(react_production_min_namespaceFn().createRef)();
     _this.teamNameChangeCallbacks = [];
@@ -2852,6 +2889,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       _loop(i);
     }
     _this.gamepadsPrev = [];
+    _this.isAdvancing = false;
     _this.handleCoinToss = _this.handleCoinToss.bind(_this);
     _this.onFrame = _this.onFrame.bind(_this);
     _this.handleWallClick = _this.handleWallClick.bind(_this);
@@ -2883,6 +2921,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleAnswerKeyDown = _this.handleAnswerKeyDown.bind(_this);
     _this.handleAnswerCheck = _this.handleAnswerCheck.bind(_this);
     _this.handleAnswerSkip = _this.handleAnswerSkip.bind(_this);
+    _this.advanceToNextGame = _this.advanceToNextGame.bind(_this);
     _this.handleEnterScores = _this.handleEnterScores.bind(_this);
     _this.handleExitScores = _this.handleExitScores.bind(_this);
     _this.handleUrlChange = _this.handleUrlChange.bind(_this);
@@ -2916,6 +2955,19 @@ var GameUI = /*#__PURE__*/function (_Component) {
       if (!before || !after) return;
       var movedOn = before.stage != after.stage || before.puzzleIndex != after.puzzleIndex || before.clueIndex != after.clueIndex || before.substage != after.substage;
       if (!movedOn) return;
+      // A finished game hands over as soon as they are back at the chooser,
+      // so the last answer stays on screen long enough to be read.
+      if (after.substage == game_GameState.SUBSTAGE_CHOOSE && after.isGameComplete() && !this.isAdvancing) {
+        this.advanceToNextGame();
+        return;
+      }
+      var notice = this.state.notice;
+      if (notice && notice["for"] != questionIdentity(after)) {
+        this.setState({
+          notice: null
+        });
+        return;
+      }
       var verdict = this.state.answerVerdict;
       if (verdict && verdict["for"] == questionIdentity(after)) return;
       if (this.state.answerText !== '' || verdict !== null) this.setState({
@@ -2981,7 +3033,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     // Build the launcher state for a loaded raw game file.
   }, {
     key: "pendingFromRaw",
-    value: function pendingFromRaw(raw, name) {
+    value: function pendingFromRaw(raw, name, file) {
       var probe = new game_GameState(parseGame(raw));
       var available = probe.getEnabledStages().map(function (s) {
         return s.name;
@@ -3002,7 +3054,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       return {
         pending: {
           name: name,
-          raw: raw
+          raw: raw,
+          file: file || null
         },
         pendingError: null,
         availableStages: available,
@@ -3020,7 +3073,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }).then(function (resp) {
         return resp.ok ? resp.json() : Promise.reject(new Error("HTTP ".concat(resp.status)));
       }).then(function (raw) {
-        return _this3.setState(_this3.pendingFromRaw(raw, name || file));
+        return _this3.setState(_this3.pendingFromRaw(raw, name || file, file));
       })["catch"](function (err) {
         return _this3.setState({
           pendingError: "Could not load ".concat(file, " (").concat(err.message, ").")
@@ -3196,7 +3249,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var withMeta = applyLauncherSettings(raw, stages, state.teamChoice, state.skillChoice);
       this.setState({
         game: new game_GameState(parseGame(withMeta)),
-        showConfig: false
+        showConfig: false,
+        currentGameFile: state.pending && state.pending.file || null,
+        currentGameName: state.pending ? state.pending.name : null,
+        notice: null
       });
     }
 
@@ -3563,6 +3619,54 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
     }
 
+    // The next game in the launcher's list, started automatically once this one
+    // is finished. The number of teams and the skill level carry over; the
+    // rounds come from the next game's own file.
+  }, {
+    key: "advanceToNextGame",
+    value: function advanceToNextGame() {
+      var _this6 = this;
+      var games = this.state.games || [];
+      var current = this.state.currentGameFile;
+      if (!current || games.length < 2) {
+        this.isAdvancing = false;
+        return;
+      }
+      var pos = games.findIndex(function (g) {
+        return g.file === current;
+      });
+      var next = games[(pos + 1) % games.length];
+      if (!next || !next.file || next.file === current) {
+        this.isAdvancing = false;
+        return;
+      }
+      this.isAdvancing = true;
+      var teams = this.state.game.getNumTeams();
+      var skill = this.state.game.getSkillName();
+      fetch(next.file, {
+        cache: 'no-store'
+      }).then(function (resp) {
+        return resp.ok ? resp.json() : Promise.reject(new Error("HTTP ".concat(resp.status)));
+      }).then(function (raw) {
+        var withMeta = applyLauncherSettings(raw, null, teams, skill);
+        var game = new game_GameState(parseGame(withMeta));
+        _this6.isAdvancing = false;
+        _this6.setState({
+          game: game,
+          currentGameFile: next.file,
+          currentGameName: next.name,
+          answerText: '',
+          answerVerdict: null,
+          notice: {
+            text: "That's the game \u2014 starting \u201C".concat(next.name, "\u201D."),
+            "for": questionIdentity(game)
+          }
+        });
+      })["catch"](function () {
+        _this6.isAdvancing = false;
+      });
+    }
+
     // ------------------------------------------------------------------ render
   }, {
     key: "handleEnterScores",
@@ -3661,7 +3765,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
   }, {
     key: "renderLauncher",
     value: function renderLauncher() {
-      var _this6 = this;
+      var _this7 = this;
       var state = this.state;
       var games = state.games;
       var pendingName = state.pending ? state.pending.name : null;
@@ -3680,7 +3784,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           "data-file": g.file,
           "data-name": g.name,
           className: "list-group-item list-group-item-action".concat(pendingName === g.name ? ' active' : ''),
-          onClick: _this6.handlePickGame
+          onClick: _this7.handlePickGame
         }, g.name, g.description ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("small", {
           className: "d-block text-muted"
         }, g.description) : null);
@@ -3697,7 +3801,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           id: "stage-".concat(s),
           "data-stage": s,
           checked: choices.includes(s),
-          onChange: _this6.handleStageToggle
+          onChange: _this7.handleStageToggle
         }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
           className: "form-check-label",
           htmlFor: "stage-".concat(s)
@@ -3731,7 +3835,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
           id: "skill-".concat(name),
           value: name,
           checked: state.skillChoice === name,
-          onChange: _this6.handleSkillChoice
+          onChange: _this7.handleSkillChoice
         }), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("label", {
           className: "form-check-label",
           htmlFor: "skill-".concat(name)
@@ -4023,7 +4127,11 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, modal, scoresModal, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row"
-      }, teamCards), panel, answerBar, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("footer", {
+      }, teamCards), panel, answerBar, !this.state.notice ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "row no-gutters"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "col text-center text-muted"
+      }, this.state.notice.text)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("footer", {
         className: ""
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "btn-toolbar w-100"

@@ -101,6 +101,9 @@ class GameState {
 		// every score change, in order: { team, points, round, label }
 		this.scoreLog = [];
 		this.chosen = [];
+		// { round name: [puzzle indices played] } — 'chosen' only covers the
+		// round in front of them, which cannot say whether the game is over.
+		this.played = {};
 	}
 	// How many teams are playing: 1 for a solo attempt at the puzzles, 2 for the
 	// usual head-to-head. Set with meta.teams or meta.singleTeam.
@@ -225,6 +228,30 @@ class GameState {
 	getCurrentSolutionText() {
 		const answers = this.getCurrentAnswers();
 		return answers.length > 0 ? answers[0] : '';
+	}
+	// ---- how far through the game they are --------------------------------
+	getRecordPlayed() {
+		const name = this.getStageName(this.stage);
+		if (!name)
+			return this;
+		const played = Object.assign({}, this.played);
+		const list = (played[name] || []).slice(0);
+		if (!list.includes(this.puzzleIndex))
+			list.push(this.puzzleIndex);
+		played[name] = list;
+		return update(this, { played: { $set: played } });
+	}
+	getPlayedCount(stage) {
+		return ((this.played || {})[stage.name] || []).length;
+	}
+	// Every round this game plays, and every puzzle in each of them, has been
+	// played. A wall counts only once its four groups are in, not when it is
+	// merely opened.
+	isGameComplete() {
+		const stages = this.getEnabledStages();
+		if (stages.length == 0)
+			return false;
+		return stages.every((s) => this.getPlayedCount(s) >= s.count);
 	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
@@ -474,11 +501,13 @@ class GameState {
 		if (!this.chosen.includes(puzzleIndex))
 			chosen.push(puzzleIndex);
 		const timeout = this.getTimeout();
-		return update(this.getResetMicro(timeout).getStartTimer(), {
+		const started = update(this.getResetMicro(timeout).getStartTimer(), {
 			substage: { $set: substage },
 			puzzleIndex: { $set: puzzleIndex },
 			chosen: { $set: chosen }
 		});
+		return (this.stage == GameState.STAGE_WALL) ? started :
+			started.getRecordPlayed();
 	}
 	static GetCompleteFound(prevFound) {
 		const found = prevFound.slice(0);
@@ -511,7 +540,7 @@ class GameState {
 					isRevealed: { $set: false },
 					puzzleIndex: { $set: this.puzzleIndex + 1 },
 					clueIndex: { $set: 0 },
-				});
+				}).getRecordPlayed();
 			return update(this, {
 				substage: { $set: GameState.SUBSTAGE_MAIN },
 				isRevealed: { $set: false },
@@ -583,7 +612,7 @@ class GameState {
 			return this;
 		if (this.stage == GameState.STAGE_WALL &&
 				this.wall.found.length != 4)
-			return update(this.getStopTimer(), {
+			return update(this.getStopTimer().getRecordPlayed(), {
 				wall: {
 					found: {
 						$set: GameState.GetCompleteFound(this.wall.found)
@@ -683,6 +712,10 @@ class GameState {
 		});
 	}
 	getChoose(index) {
+		// The chooser greys out the puzzles already played; this makes the
+		// greyed tile inert as well, so a round cannot be reopened by accident.
+		if (this.chosen.includes(index))
+			return this;
 		return this.getStartRound(index);
 	}
 	getWallClick(index) {
@@ -718,7 +751,7 @@ class GameState {
 			const inc = found.length - this.wall.found.length;
 			const done = found.length == 4;
 			return update(
-				(done ? this.getStopTimer() : this)
+				(done ? this.getStopTimer().getRecordPlayed() : this)
 				.getIncScore(this.turn, inc, 'group found'), {
 				wall: {
 					selected: { $set: [] },
