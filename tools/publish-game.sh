@@ -162,6 +162,20 @@ for name in ('connections', 'sequences'):
     for p in (d.get(name) or []):
         if len(p.get('data') or []) != 4:
             sys.exit("%s '%s' is not 4 clues" % (name, p.get('solution')))
+# A sequence answers with its own fourth clue — the item that belongs in the `?`
+# slot — and never with the theme that links the four. A connection is the other
+# way round: there the theme *is* the answer. This is worth refusing over, since
+# a theme in the wrong place marks the correct answer wrong and takes the theme
+# instead, with nothing on screen to say so.
+for p in (d.get('sequences') or []):
+    fourth = (p.get('data') or [None, None, None, None])[3]
+    fourth = fourth if isinstance(fourth, str) else (fourth or {}).get('text')
+    answer = p.get('solution')
+    if fourth and answer and str(fourth).strip().lower() != str(answer).strip().lower():
+        sys.exit("sequence %r does not answer with its own fourth clue (%r). A sequence's "
+                 "solution is the fourth item itself, not the theme that links the four; "
+                 "a connection is the other way round, where the theme is the answer"
+                 % (answer, fourth))
 counts = {k: len(d.get(k) or []) for k in ('connections', 'sequences', 'walls', 'vowels')}
 if sum(counts.values()) == 0:
     sys.exit("the game is empty — no rounds at all")
