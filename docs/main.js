@@ -3268,6 +3268,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       currentGameFile: null,
       currentGameName: null,
       notice: null,
+      // every game played in this sitting, added up (kept on the device)
+      totals: [0, 0],
       // a live table, when this device is part of one
       live: null,
       liveCode: '',
@@ -3330,7 +3332,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleAnswerCheck = _this.handleAnswerCheck.bind(_this);
     _this.handleAnswerSkip = _this.handleAnswerSkip.bind(_this);
     _this.advanceToNextGame = _this.advanceToNextGame.bind(_this);
-    _this.handleNextGame = _this.handleNextGame.bind(_this);
+    _this.handleNewSitting = _this.handleNewSitting.bind(_this);
     _this.handleLiveCode = _this.handleLiveCode.bind(_this);
     _this.handleLiveJoinCode = _this.handleLiveJoinCode.bind(_this);
     _this.handleLiveRole = _this.handleLiveRole.bind(_this);
@@ -3343,6 +3345,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleUrlLoad = _this.handleUrlLoad.bind(_this);
     _this.handleFileLoad = _this.handleFileLoad.bind(_this);
     _this.onFrameId = null;
+    // whether the game in front of them has been added to the sitting's
+    // totals yet: a game is counted once, however often it is redrawn
+    _this.countedGame = false;
     return _this;
   }
   Main_inherits(GameUI, _Component);
@@ -3354,6 +3359,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
       window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
       this.loadGameIndex();
       this.applyDeepLink();
+      this.setState({
+        totals: GameUI.ReadTotals()
+      });
     }
   }, {
     key: "componentWillUnmount",
@@ -3368,10 +3376,17 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var before = prevState.game;
       var after = this.state.game;
       if (!before || !after) return;
+      // A finished game goes into the sitting's totals, once — and before
+      // the check below, because a clock running out is not a move: it
+      // changes nothing this looks at, and a game that ends that way would
+      // never be counted.
+      this.countGame(after);
       var movedOn = before.stage != after.stage || before.puzzleIndex != after.puzzleIndex || before.clueIndex != after.clueIndex || before.substage != after.substage;
       if (!movedOn) return;
-      // A finished game hands over as soon as they are back at the chooser,
-      // so the last answer stays on screen long enough to be read.
+      // A game that ends at its chooser hands over to the next one, so the
+      // last answer stays on screen long enough to be read. A game that ends
+      // on the vowels board does not: that round is the last round, so the
+      // totals are the end of it (see renderFinalScores).
       if (after.substage == game_GameState.SUBSTAGE_CHOOSE && after.isGameComplete() && !this.isAdvancing) {
         this.advanceToNextGame();
         return;
@@ -3649,6 +3664,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
       // off keeps the file's own meta intact.
       var stages = state.stageChoices && state.stageChoices.length > 0 && state.stageChoices.length < available.length ? state.stageChoices : null;
       var withMeta = applyLauncherSettings(raw, stages, state.teamChoice, state.skillChoice, state.gmChoice);
+      // The points of every game played so far travel into this one, so the
+      // scores read as the sitting and not just as this game.
+      withMeta.meta.carried = GameUI.ReadTotals();
+      this.countedGame = false;
       this.setState({
         game: new game_GameState(parseGame(withMeta)),
         showConfig: false,
@@ -3975,7 +3994,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
         // running total over everything played. They go in the spec
         // because the table plays the spec: every device counts the
         // same, including one that joins later.
-        withMeta.meta.carried = _this6.state.game.getRunningTotals();
+        withMeta.meta.carried = GameUI.ReadTotals();
         var live = _this6.state.live;
         if (live) {
           // The table owns the game, so the table moves on to the next
@@ -4005,11 +4024,36 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
     }
 
+    // ---- the points, across games -----------------------------------------
+    // A game ends, its scores are added to the sitting's totals, and the next
+    // game starts from there — so "all games played" is the sitting, not the
+    // game in front of them. The totals live on the device and travel into
+    // the spec as meta.carried, so a live table counts the same on both
+    // screens. "Start a new sitting" in the launcher clears them.
+  }, {
+    key: "countGame",
+    value: function countGame(game) {
+      if (this.countedGame || !game || !game.isGameComplete()) return;
+      this.countedGame = true;
+      var totals = game.getRunningTotals();
+      GameUI.WriteTotals(totals);
+      this.setState({
+        totals: totals
+      });
+    }
+  }, {
+    key: "handleNewSitting",
+    value: function handleNewSitting(e) {
+      if (e && e.target && e.target.blur) e.target.blur();
+      GameUI.WriteTotals([0, 0]);
+      this.setState({
+        totals: [0, 0]
+      });
+    }
     // The scores at the end of a game: what each team took in this one and
-    // the running total over everything played since the table was opened.
-    // The rounds that end at their chooser hand over by themselves, so this
-    // is for the round that ends on its own board — the vowels round, whose
-    // clock is what ends the game.
+    // the sitting's total, which is every game played so far. This is the end
+    // of the game and nothing follows it — no next game, by itself or on a
+    // button. The launcher (Config) is how another game is chosen.
   }, {
     key: "renderFinalScores",
     value: function renderFinalScores() {
@@ -4035,29 +4079,17 @@ var GameUI = /*#__PURE__*/function (_Component) {
           className: "text-muted mb-0"
         }, anyCarried ? totals[i] + ' this game, ' + carried[i] + ' before it' : 'this game')));
       }
-      var more = (this.state.games || []).length > 1;
-      var nextGame = more && (!live || live.host) ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
-        type: "button",
-        className: "btn btn-primary",
-        onClick: this.handleNextGame
-      }, "Next game") : null;
       return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row flex-fill align-items-center"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "col"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h3", {
+        className: "text-muted text-center mb-1"
+      }, "That\u2019s the game"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
         className: "text-muted text-center mb-4"
-      }, "That\u2019s the game"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "Every game played, added up. Nothing follows it \u2014", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, " Config"), " opens the launcher when you want another game, and the totals start again with", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, " Start a new sitting"), "."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "row"
-      }, cards), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-        className: "text-center mt-4"
-      }, nextGame)));
-    }
-  }, {
-    key: "handleNextGame",
-    value: function handleNextGame(e) {
-      if (e && e.target && e.target.blur) e.target.blur();
-      this.advanceToNextGame();
+      }, cards)));
     }
     // The next game in the list, on this device. At a table the host is the one
     // that asked for it, so it is also the one that starts playing it.
@@ -4461,6 +4493,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
       var stages = state.stageChoices && state.stageChoices.length > 0 && state.stageChoices.length < available.length ? state.stageChoices : null;
       var withMeta = applyLauncherSettings(shared, stages, state.teamChoice, state.skillChoice, state.gmChoice);
+      // The table plays this spec, so the sitting's totals travel with it
+      // and every device at the table counts the same.
+      withMeta.meta.carried = GameUI.ReadTotals();
+      this.countedGame = false;
       this.setState({
         liveError: null
       });
@@ -4811,8 +4847,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 17:41"
-      }, "ce3cd61")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 17:49"
+      }, "bce3a51")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -5011,7 +5047,15 @@ var GameUI = /*#__PURE__*/function (_Component) {
         onClick: this.handleGamepadClick
       }))) : null), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "modal-footer"
-      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "mr-auto text-left"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("small", {
+        className: "text-muted d-block"
+      }, state.totals && (state.totals[0] || state.totals[1]) ? 'Played so far: Team 1 ' + state.totals[0] + ', Team 2 ' + state.totals[1] + '. The next game adds to it.' : 'Nothing played yet in this sitting.'), state.totals && (state.totals[0] || state.totals[1]) ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-outline-secondary btn-sm mt-1",
+        onClick: this.handleNewSitting
+      }, "Start a new sitting") : null), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
         className: "btn btn-success",
         onClick: this.handleStartGame
@@ -5305,13 +5349,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "ce3cd61" + ', built ' + "2026-12-20 17:41"
+        title: 'Build ' + "bce3a51" + ', built ' + "2026-12-20 17:49"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "ce3cd61")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "bce3a51")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
@@ -5337,6 +5381,23 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }),
         axes: g.axes.slice(0)
       };
+    }
+  }, {
+    key: "ReadTotals",
+    value: function ReadTotals() {
+      try {
+        var raw = window.localStorage.getItem('pi-connect.totals');
+        var parsed = raw ? JSON.parse(raw) : null;
+        if (Array.isArray(parsed)) return [parseInt(parsed[0]) || 0, parseInt(parsed[1]) || 0];
+      } catch (err) {/* nothing stored yet, or no storage to use */}
+      return [0, 0];
+    }
+  }, {
+    key: "WriteTotals",
+    value: function WriteTotals(totals) {
+      try {
+        window.localStorage.setItem('pi-connect.totals', JSON.stringify([totals[0], totals[1]]));
+      } catch (err) {/* nothing to be done about it */}
     }
   }]);
 }((react_production_min_namespaceFn().Component));
