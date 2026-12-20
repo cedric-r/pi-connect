@@ -1636,13 +1636,20 @@ function judgeAnswer(game, given, forced) {
 	const passes = twoTeams && (
 		game.substage == game_GameState.SUBSTAGE_MAIN ||
 		game.substage == game_GameState.SUBSTAGE_BUZZED);
+	// What they said goes in the verdict, because the verdict is the only thing
+	// every device is told: the other team is marking the answer as much as the
+	// player is, and by the time it is read the box is empty.
+	const said = given ? ` You said \u201c${given}\u201d.` : '';
 	// A right answer goes straight back to the board, so the solution goes in
-	// the verdict — it is the one thing the reveal would have shown.
+	// the verdict too — unless they said it, in which case it says nothing new.
 	const solution = ok ? game.getCurrentSolutionText() : '';
+	const differs = ok && solution &&
+		game_GameState.NormaliseAnswer(given) != game_GameState.NormaliseAnswer(solution);
 	const message = ok ?
-		`Correct — ${points} point${points == 1 ? '' : 's'}.` +
-			(solution ? ` It was: ${solution}.` : '')
-		: passes ? 'Not it — over to the other team.' : 'Not it.';
+		`Correct — ${points} point${points == 1 ? '' : 's'}.` + said +
+			(differs ? ` It was: ${solution}.` : '')
+		: passes ? 'Not it — over to the other team.' + said
+		: 'Not it.' + said;
 	return { ok: ok, message: message, given: given };
 }
 
@@ -1652,9 +1659,12 @@ function judgeConnection(game, given, forced) {
 	const ok = (forced == null) ?
 		game_GameState.IsAnswerAcceptable(given, answers) : forced;
 	const bonus = game.getWallConnectionBonus();
+	// Same reason as a typed answer: everyone needs to see what was offered,
+	// and the box is empty by the time this is read.
+	const said = given ? ` You said \u201c${given}\u201d.` : '';
 	const message = ok ?
-		`Correct — ${bonus} bonus point${bonus == 1 ? '' : 's'}.`
-		: `Not it — it was: ${answers[0]}`;
+		`Correct — ${bonus} bonus point${bonus == 1 ? '' : 's'}.` + said
+		: (answers[0] ? `Not it — it was: ${answers[0]}.` : 'Not it.') + said;
 	return { ok: ok, message: message, given: given };
 }
 
