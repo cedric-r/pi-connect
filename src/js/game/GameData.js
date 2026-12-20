@@ -76,14 +76,16 @@ export class VowelsData {
 
 export default class GameData {
 	constructor(jsonData) {
+		// Any round may be missing: a game can be just a wall, or just the
+		// vowels, so absent sections become empty lists rather than errors.
 		this.meta = jsonData.meta ? jsonData.meta : {};
-		this.connections = jsonData.connections.map((innerJson) =>
+		this.connections = (jsonData.connections || []).map((innerJson) =>
 			new ConnectionsData(false, innerJson));
-		this.sequences = jsonData.sequences.map((innerJson) =>
+		this.sequences = (jsonData.sequences || []).map((innerJson) =>
 			new ConnectionsData(true, innerJson));
-		this.walls = jsonData.walls.map((innerJson) =>
+		this.walls = (jsonData.walls || []).map((innerJson) =>
 			new WallData(innerJson));
-		this.vowels = jsonData.vowels.map((innerJson) =>
+		this.vowels = (jsonData.vowels || []).map((innerJson) =>
 			new VowelsData(innerJson));
 		if (!this.meta.disableShuffleConnections)
 			Util.Shuffle(this.connections);

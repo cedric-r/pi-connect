@@ -14,14 +14,49 @@ import GameState from '../game/GameState.js';
 import TimerUI from '../game/TimerUI.js';
 import SAMPLE_GAME from '../game/SampleGame.js';
 
-const CONNECTIONS_TIMEOUT = 40 * 1000;
-const WALL_TIMEOUT = 2.5 * 60 * 1000;
-const WALL_WRONG_GUESS_TIMEOUT = 0.5 * 1000;
-const VOWELS_TIMEOUT = 90 * 1000;
 const BUZZ_TEST_TIMEOUT = 0.2 * 1000;
+const STAGE_LABELS = {
+	connections: 'Connections',
+	sequences: 'Sequences',
+	wall: 'Wall',
+	vowels: 'Vowels',
+};
 
 function parseGame(jsonData) {
 	return new GameData(jsonData);
+}
+
+// Accept singular or plural round names wherever a stage is named.
+function normaliseStage(name) {
+	switch (String(name).trim().toLowerCase()) {
+		case 'connection':
+		case 'connections':
+			return 'connections';
+		case 'sequence':
+		case 'sequences':
+			return 'sequences';
+		case 'wall':
+		case 'walls':
+			return 'wall';
+		case 'vowel':
+		case 'vowels':
+			return 'vowels';
+		default:
+			return null;
+	}
+}
+
+// Shallow-copy a raw game file with the launcher's stage/team choices folded
+// into its meta, so the rest of the app can stay unaware of how it was started.
+function applyLauncherSettings(raw, stages, teams) {
+	const meta = Object.assign({}, raw.meta);
+	if (Array.isArray(stages)) {
+		meta.stages = stages.slice(0);
+	}
+	if (teams === 1 || teams === 2) {
+		meta.teams = teams;
+	}
+	return Object.assign({}, raw, { meta });
 }
 
 class GameUI extends Component {
@@ -32,7 +67,15 @@ class GameUI extends Component {
 			game: new GameState(parseGame(SAMPLE_GAME)),
 			showConfig: true,
 			coinToss: null,
-			gamepads: []
+			gamepads: [],
+			// launcher
+			games: [],
+			pending: null,          // { name, raw } chosen but not started
+			pendingError: null,
+			stageChoices: null,     // array of stage names currently ticked
+			availableStages: null,  // all stages the pending game contains
+			teamChoice: 2,
+			urlInput: '',
 		};
 
 		this.timerInput = React.createRef();
@@ -73,10 +116,16 @@ class GameUI extends Component {
 		this.handleReveal = this.handleReveal.bind(this);
 		this.handleExitConfig = this.handleExitConfig.bind(this);
 		this.handleEnterConfig = this.handleEnterConfig.bind(this);
-		this.handleConfigChange = this.handleConfigChange.bind(this);
 		this.handleGamepadClick = this.handleGamepadClick.bind(this);
 		this.handleGamepadConnected = this.handleGamepadConnected.bind(this);
 		this.handleGamepadDisconnected = this.handleGamepadDisconnected.bind(this);
+		this.handleStartGame = this.handleStartGame.bind(this);
+		this.handlePickGame = this.handlePickGame.bind(this);
+		this.handleStageToggle = this.handleStageToggle.bind(this);
+		this.handleTeamChoice = this.handleTeamChoice.bind(this);
+		this.handleUrlChange = this.handleUrlChange.bind(this);
+		this.handleUrlLoad = this.handleUrlLoad.bind(this);
+		this.handleFileLoad = this.handleFileLoad.bind(this);
 
 		this.onFrameId = null;
 	}
@@ -84,17 +133,171 @@ class GameUI extends Component {
 		this.onFrameId = window.requestAnimationFrame(this.onFrame);
 		window.addEventListener('gamepadconnected', this.handleGamepadConnected);
 		window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
+		this.loadGameIndex();
+		this.applyDeepLink();
 	}
 	componentWillUnmount() {
 		window.cancelAnimationFrame(this.onFrameId);
 		window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
 		window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
 	}
+
+	// ---------------------------------------------------------------- launcher
+
+	loadGameIndex() {
+		fetch('games/index.json', { cache: 'no-store' })
+			.then((resp) => (resp.ok ? resp.json() : Promise.reject(
+				new Error(`HTTP ${resp.status}`))))
+			.then((list) => {
+				if (!Array.isArray(list) || list.length === 0)
+					return;
+				this.setState({ games: list });
+				// A ?game= deep link wins over the first bundled game.
+				if (!(this.deepLink && this.deepLink.game))
+					this.loadGameRaw(list[0].file, list[0].name);
+			})
+			.catch(() => {
+				// No bundled games (or opened straight from disk) — the sample
+				// game is still playable.
+				this.setState((state) => (
+					state.pending ? null : this.pendingFromRaw(SAMPLE_GAME, 'Sample game')
+				));
+			});
+	}
+
+	applyDeepLink() {
+		const params = new URLSearchParams(window.location.search);
+		const stagesParam = params.get('stages');
+		const teamsParam = params.get('teams');
+		const solo = params.get('solo');
+		this.deepLink = {
+			stages: stagesParam ? stagesParam.split(',').map((s) => s.trim()) : null,
+			teams: (teamsParam === '1' || solo === '1' || solo === 'true') ? 1
+				: (teamsParam === '2') ? 2 : null,
+			game: params.get('game'),
+		};
+		if (this.deepLink.game)
+			this.loadGameRaw(this.deepLink.game, this.deepLink.game);
+	}
+
+	// Build the launcher state for a loaded raw game file.
+	pendingFromRaw(raw, name) {
+		const probe = new GameState(parseGame(raw));
+		const available = probe.getEnabledStages().map((s) => s.name);
+		let stages = available;
+		let teams = probe.getNumTeams();
+		if (this.deepLink) {
+			if (Array.isArray(this.deepLink.stages)) {
+				const wanted = this.deepLink.stages
+					.map(normaliseStage)
+					.filter((s) => s != null && available.includes(s));
+				if (wanted.length > 0)
+					stages = wanted;
+			}
+			if (this.deepLink.teams)
+				teams = this.deepLink.teams;
+		}
+		return {
+			pending: { name, raw },
+			pendingError: null,
+			availableStages: available,
+			stageChoices: stages,
+			teamChoice: teams,
+		};
+	}
+
+	loadGameRaw(file, name) {
+		fetch(file, { cache: 'no-store' })
+			.then((resp) => (resp.ok ? resp.json() : Promise.reject(
+				new Error(`HTTP ${resp.status}`))))
+			.then((raw) => this.setState(this.pendingFromRaw(raw, name || file)))
+			.catch((err) => this.setState({
+				pendingError: `Could not load ${file} (${err.message}).`,
+			}));
+	}
+
+	handlePickGame(e) {
+		e.preventDefault();
+		e.target.blur();
+		const file = e.currentTarget.getAttribute('data-file');
+		const name = e.currentTarget.getAttribute('data-name');
+		if (file)
+			this.loadGameRaw(file, name);
+	}
+
+	handleStageToggle(e) {
+		const stage = e.target.getAttribute('data-stage');
+		const checked = e.target.checked;
+		this.setState((state) => {
+			let choices = state.stageChoices.slice(0);
+			if (checked) {
+				if (!choices.includes(stage))
+					choices.push(stage);
+			} else {
+				choices = choices.filter((s) => s !== stage);
+			}
+			return { stageChoices: choices };
+		});
+	}
+
+	handleTeamChoice(e) {
+		this.setState({ teamChoice: parseInt(e.target.value) });
+	}
+
+	handleUrlChange(e) {
+		this.setState({ urlInput: e.target.value });
+	}
+
+	handleUrlLoad(e) {
+		e.preventDefault();
+		const url = this.state.urlInput.trim();
+		if (url)
+			this.loadGameRaw(url, url);
+	}
+
+	handleFileLoad(e) {
+		const file = e.target.files && e.target.files[0];
+		if (!file)
+			return;
+		const reader = new FileReader();
+		reader.onload = (ev) => {
+			try {
+				const raw = JSON.parse(ev.target.result);
+				this.setState(this.pendingFromRaw(raw, file.name));
+			} catch (err) {
+				this.setState({ pendingError: `That file is not valid JSON: ${err.message}` });
+			}
+		};
+		reader.readAsText(file);
+	}
+
+	handleStartGame(e) {
+		e.target.blur();
+		const state = this.state;
+		const raw = state.pending ? state.pending.raw : SAMPLE_GAME;
+		const available = state.availableStages || ['connections', 'sequences', 'wall', 'vowels'];
+		// Only pin meta.stages when the host has narrowed the rounds; leaving it
+		// off keeps the file's own meta intact.
+		const stages = (state.stageChoices &&
+			state.stageChoices.length > 0 &&
+			state.stageChoices.length < available.length)
+			? state.stageChoices : null;
+		const withMeta = applyLauncherSettings(raw, stages, state.teamChoice);
+		this.setState({
+			game: new GameState(parseGame(withMeta)),
+			showConfig: false,
+		});
+	}
+
+	// ------------------------------------------------------------- game events
+
 	handleGamepadConnected(e) {
 		const gamepad = e.gamepad;
 		this.gamepadsPrev[gamepad.index] =
 			Main.GetGamepadSummary(gamepad);
 		this.setState((state) => {
+			if (state.game.getNumTeams() < 2)
+				return state;
 			if (state.gamepads.some(g => g.index == gamepad.index))
 				return state;
 			const teamId = state.gamepads.some(
@@ -298,16 +501,6 @@ class GameUI extends Component {
 			coinToss: { $set: null }
 		}));
 	}
-	handleConfigChange(e) {
-		const reader = new FileReader();
-		reader.onload = (e) => {
-			this.setState((state) => update(state, { game: { $set:
-				state.game.getNewGame(
-					parseGame(JSON.parse(e.target.result)))
-			}}));
-		};
-		reader.readAsText(e.target.files[0]);
-	}
 	handleGamepadClick(gamepadId) {
 		this.setState((state) => update(state, {
 			gamepads: { [gamepadId]: { teamId: {
@@ -315,12 +508,147 @@ class GameUI extends Component {
 			} } }
 		}));
 	}
+
+	// ------------------------------------------------------------------ render
+
+	renderLauncher() {
+		const state = this.state;
+		const games = state.games;
+		const pendingName = state.pending ? state.pending.name : null;
+		const available = state.availableStages || [];
+		const choices = state.stageChoices || [];
+		const gameList = games.length > 0 ? (
+			<div className="list-group mb-2">
+				{games.map((g) => (
+					<button
+						key={g.file}
+						type="button"
+						data-file={g.file}
+						data-name={g.name}
+						className={`list-group-item list-group-item-action${pendingName === g.name ? ' active' : ''}`}
+						onClick={this.handlePickGame}
+					>
+						{g.name}
+						{g.description ? <small className="d-block text-muted">{g.description}</small> : null}
+					</button>
+				))}
+			</div>
+		) : (
+			<p className="text-muted mb-2">No bundled games found — load one below, or just start with the sample.</p>
+		);
+		const stageBoxes = available.map((s) => (
+			<div className="form-check form-check-inline" key={s}>
+				<input
+					className="form-check-input"
+					type="checkbox"
+					id={`stage-${s}`}
+					data-stage={s}
+					checked={choices.includes(s)}
+					onChange={this.handleStageToggle}
+				/>
+				<label className="form-check-label" htmlFor={`stage-${s}`}>
+					{STAGE_LABELS[s] || s}
+				</label>
+			</div>
+		));
+		return (
+			<div className="modal" style={{ display: 'block' }}>
+				<div className="modal-dialog modal-dialog-centered modal-lg">
+					<div className="modal-content">
+						<div className="modal-header">
+							<h5 className="modal-title">Pi Connect</h5>
+						</div>
+						<div className="modal-body text-left">
+							<h6>Game</h6>
+							{gameList}
+							<div className="row">
+								<div className="col-md-6">
+									<label className="mb-1">Load from a file</label>
+									<input type="file" accept=".json,application/json"
+										className="form-control-file" onChange={this.handleFileLoad} />
+								</div>
+								<div className="col-md-6">
+									<label className="mb-1">Load from a URL</label>
+									<div className="input-group">
+										<input type="text" className="form-control"
+											placeholder="games/my-game.json"
+											value={state.urlInput} onChange={this.handleUrlChange} />
+										<div className="input-group-append">
+											<button type="button" className="btn btn-outline-secondary"
+												onClick={this.handleUrlLoad}>Load</button>
+										</div>
+									</div>
+								</div>
+							</div>
+							{state.pendingError ? (
+								<div className="alert alert-danger mt-2 mb-0 py-2">{state.pendingError}</div>
+							) : null}
+
+							<hr />
+							<h6>Rounds to play</h6>
+							<p className="text-muted mb-1">
+								Untick the rounds you don't want — a game can be a single wall,
+								for instance.
+							</p>
+							<div>{stageBoxes.length ? stageBoxes : <span className="text-muted">—</span>}</div>
+
+							<h6 className="mt-3">Teams</h6>
+							<div className="form-check form-check-inline">
+								<input className="form-check-input" type="radio" name="teams"
+									id="teams-1" value="1" checked={state.teamChoice === 1}
+									onChange={this.handleTeamChoice} />
+								<label className="form-check-label" htmlFor="teams-1">
+									One team (solve the puzzles)
+								</label>
+							</div>
+							<div className="form-check form-check-inline">
+								<input className="form-check-input" type="radio" name="teams"
+									id="teams-2" value="2" checked={state.teamChoice === 2}
+									onChange={this.handleTeamChoice} />
+								<label className="form-check-label" htmlFor="teams-2">
+									Two teams (head to head)
+								</label>
+							</div>
+
+							<hr />
+							<p className="mb-1">
+								<a onClick={this.handleCoinToss} href="#">Coin toss</a>: {
+									(state.coinToss == null) ?
+										'(click to toss)'
+									: state.coinToss ?
+										'Heads/Left'
+									: 'Tails/Right'
+								}
+							</p>
+							{state.teamChoice === 2 ? (
+								<div className="row">
+									<div className="col">
+										<GamepadsConfig gamepads={state.gamepads} onClick={this.handleGamepadClick} />
+									</div>
+								</div>
+							) : null}
+						</div>
+						<div className="modal-footer">
+							<button type="button" className="btn btn-success" onClick={this.handleStartGame}>
+								Start
+							</button>
+							<button type="button" className="btn btn-secondary" onClick={this.handleExitConfig}>
+								Cancel
+							</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		);
+	}
+
 	render() {
 		const teamCards = [];
 		const game = this.state.game;
 		const stage = game.stage;
 		const substage = game.substage;
-		for (let i = 0; i < 2; i++) {
+		const numTeams = game.getNumTeams();
+		for (let i = 0; i < numTeams; i++) {
 			const glow =
 				!(stage == GameState.STAGE_VOWELS &&
 					(substage == GameState.SUBSTAGE_CATEGORY ||
@@ -367,11 +695,9 @@ class GameUI extends Component {
 			: '';
 		const isActive = timer.isRunning();
 		const numPanelChoices = (
-			stage == GameState.STAGE_CONNECTIONS ?
-				((game.game.meta.connectionsCount != undefined) ? game.game.meta.connectionsCount : 6)
-			: stage == GameState.STAGE_SEQUENCES ?
-				((game.game.meta.sequencesCount != undefined) ? game.game.meta.sequencesCount : 6)
-			: ((game.game.meta.wallsCount != undefined) ? game.game.meta.wallsCount : 2)
+			stage == GameState.STAGE_CONNECTIONS ? game.game.connections.length
+			: stage == GameState.STAGE_SEQUENCES ? game.game.sequences.length
+			: game.game.walls.length
 		);
 		const panel =
 			(substage == GameState.SUBSTAGE_CHOOSE) ?
@@ -386,87 +712,41 @@ class GameUI extends Component {
 
 		const correctWrongDisabled = !game.isCorrectWrongEnabled();
 		const leftRightDisabled = !game.isLeftRightEnabled();
-		const correctWrongButtons =
-			(stage == GameState.STAGE_VOWELS && (
+		const buzzButtons = (numTeams > 1 &&
+			stage == GameState.STAGE_VOWELS && (
 				substage == GameState.SUBSTAGE_CATEGORY ||
 				substage == GameState.SUBSTAGE_MAIN
 			)) ? (
-				<div className="btn-group mr-2">
-					<button type="button" className={`btn btn-md btn-primary py-0${leftRightDisabled ? ' disabled' : ''}`} onClick={this.handleLeft}>
-						<span style={{
-							fontSize: '20px'
-						}}>{'\u25c4'}</span>
-					</button>
-					<button type="button" className={`btn btn-md btn-info py-0${leftRightDisabled ? ' disabled' : ''}`} onClick={this.handleRight}>
-						<span style={{
-							fontSize: '20px'
-						}}>{'\u25ba'}</span>
-					</button>
-				</div>
-			) : (
-				<div className="btn-group mr-2">
-					<button type="button" className={`btn btn-md btn-success py-0${correctWrongDisabled ? ' disabled' : ''}`} onClick={this.handleCorrect}>
-						<span style={{
-							fontSize: '20px'
-						}}>{'\u2713'}</span>
-					</button>
-					<button type="button" className={`btn btn-md btn-danger py-0${correctWrongDisabled ? ' disabled' : ''}`} onClick={this.handleWrong}>
-						<span style={{
-							fontSize: '20px'
-						}}>{'\u2717'}</span>
-					</button>
-				</div>
-			);
+			<div className="btn-group mr-2">
+				<button type="button" className={`btn btn-md btn-primary py-0${leftRightDisabled ? ' disabled' : ''}`} onClick={this.handleLeft}>
+					<span style={{
+						fontSize: '20px'
+					}}>{'\u25c4'}</span>
+				</button>
+				<button type="button" className={`btn btn-md btn-info py-0${leftRightDisabled ? ' disabled' : ''}`} onClick={this.handleRight}>
+					<span style={{
+						fontSize: '20px'
+					}}>{'\u25ba'}</span>
+				</button>
+			</div>
+		) : null;
+		const correctWrongButtons = [
+			buzzButtons,
+			<div className="btn-group mr-2" key="cw">
+				<button type="button" className={`btn btn-md btn-success py-0${correctWrongDisabled ? ' disabled' : ''}`} onClick={this.handleCorrect}>
+					<span style={{
+						fontSize: '20px'
+					}}>{'\u2713'}</span>
+				</button>
+				<button type="button" className={`btn btn-md btn-danger py-0${correctWrongDisabled ? ' disabled' : ''}`} onClick={this.handleWrong}>
+					<span style={{
+						fontSize: '20px'
+					}}>{'\u2717'}</span>
+				</button>
+			</div>
+		];
 		const modal = this.state.showConfig ? [
-			<div key="modal" className="modal" style={{
-				display: 'block'
-			}}>
-				<div className="modal-dialog modal-dialog-centered">
-					<div className="modal-content">
-						<div className="modal-body">
-							<div className="row w-100">
-								<div className="col text-left">
-									<p className="px-1">
-										Use <a href="https://github.com/krawthekrow/pi-connect-maker">pi-connect-maker</a> to generate a game file, and read the <a href="https://github.com/krawthekrow/pi-connect">Github README</a> to learn how to use this web app!
-									</p>
-									<p className="px-1">
-										You can also just click "Done" and play around, but only sample clues will be used.
-									</p>
-									<p className="px-1">
-										<a onClick={this.handleCoinToss} href="#">
-											Coin toss
-										</a>: {
-											(this.state.coinToss == null) ?
-												'(click to toss)'
-											: this.state.coinToss ?
-												'Heads/Left'
-											: 'Tails/Right'
-										}
-									</p>
-								</div>
-							</div>
-							<div className="row w-100">
-								<div className="col">
-									<GamepadsConfig gamepads={this.state.gamepads} onClick={this.handleGamepadClick} />
-								</div>
-							</div>
-							<div className="form-group row w-100 mt-2">
-								<label className="col-4 mb-0">
-									New Game File:
-								</label>
-								<div className="col align-items-center">
-									<input type="file" className="form-control-file" onChange={this.handleConfigChange} />
-								</div>
-							</div>
-							<div className="container">
-								<button type="button" className="btn btn-success float-right" onClick={this.handleExitConfig}>
-									Done
-								</button>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>,
+			this.renderLauncher(),
 			<div key="backdrop" className="modal-backdrop" style={{
 				opacity: '0.6'
 			}}>
@@ -518,7 +798,7 @@ class GameUI extends Component {
 						<button type="button" className="btn btn-md flex-grow-1" onClick={this.handleEnterConfig}>
 							Config
 						</button>
-						<button type="button" className="btn btn-md btn-warning" onClick={this.handleTurn}>
+						<button type="button" className={`btn btn-md btn-warning${numTeams > 1 ? '' : ' disabled'}`} onClick={this.handleTurn}>
 							Turn
 						</button>
 					</div>

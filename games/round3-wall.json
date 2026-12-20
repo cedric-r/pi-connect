@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "stages": ["wall"],
+    "teams": 1,
+    "wallsTimeLimit": 150000,
+    "disableShuffleWalls": true
+  },
+  "connections": [],
+  "sequences": [],
+  "walls": [
+    {
+      "perm": [0, 8, 4, 12, 13, 5, 2, 7, 3, 9, 6, 11, 15, 1, 10, 14],
+      "groups": [
+        {
+          "solution": "Terms for zero",
+          "data": [
+            { "text": "LOVE" },
+            { "text": "GOOSE-EGG" },
+            { "text": "ZIP" },
+            { "text": "NIL" }
+          ]
+        },
+        {
+          "solution": "Poker terms",
+          "data": [
+            { "text": "CRAB" },
+            { "text": "DEUCE" },
+            { "text": "BULLET" },
+            { "text": "COWBOY" }
+          ]
+        },
+        {
+          "solution": "Flying —",
+          "data": [
+            { "text": "ACE" },
+            { "text": "BUTTRESS" },
+            { "text": "FISH" },
+            { "text": "FOX" }
+          ]
+        },
+        {
+          "solution": "Things made of rubber",
+          "data": [
+            { "text": "ELASTIC BAND" },
+            { "text": "SQUASH BALL" },
+            { "text": "PUCK" },
+            { "text": "CONDOM" }
+          ]
+        }
+      ]
+    }
+  ],
+  "vowels": []
+}

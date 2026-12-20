@@ -1,0 +1,112 @@
+{
+  "meta": {
+    "teams": 2,
+    "connectionsTimeLimit": 40000,
+    "sequencesTimeLimit": 40000,
+    "wallsTimeLimit": 150000,
+    "vowelsTimeLimit": 90000
+  },
+  "connections": [
+    {
+      "solution": "Hogwarts houses",
+      "data": [
+        { "text": "GRYFFINDOR" },
+        { "text": "SLYTHERIN" },
+        { "text": "HUFFLEPUFF" },
+        { "text": "RAVENCLAW" }
+      ]
+    },
+    {
+      "solution": "Teletubbies",
+      "data": [
+        { "text": "TINKY WINKY" },
+        { "text": "DIPSY" },
+        { "text": "LAA-LAA" },
+        { "text": "PO" }
+      ]
+    }
+  ],
+  "sequences": [
+    {
+      "solution": "NATO phonetic alphabet, in order",
+      "data": [
+        { "text": "ALPHA" },
+        { "text": "BRAVO" },
+        { "text": "CHARLIE" },
+        { "text": "DELTA" }
+      ]
+    },
+    {
+      "solution": "Planets, outward from the Sun",
+      "data": [
+        { "text": "MERCURY" },
+        { "text": "VENUS" },
+        { "text": "EARTH" },
+        { "text": "MARS" }
+      ]
+    }
+  ],
+  "walls": [
+    {
+      "perm": [0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15],
+      "groups": [
+        {
+          "solution": "Card suits",
+          "data": [
+            { "text": "HEARTS" },
+            { "text": "DIAMONDS" },
+            { "text": "CLUBS" },
+            { "text": "SPADES" }
+          ]
+        },
+        {
+          "solution": "Seasons",
+          "data": [
+            { "text": "SPRING" },
+            { "text": "SUMMER" },
+            { "text": "AUTUMN" },
+            { "text": "WINTER" }
+          ]
+        },
+        {
+          "solution": "First names of the Beatles",
+          "data": [
+            { "text": "JOHN" },
+            { "text": "PAUL" },
+            { "text": "GEORGE" },
+            { "text": "RINGO" }
+          ]
+        },
+        {
+          "solution": "Points of the compass",
+          "data": [
+            { "text": "NORTH" },
+            { "text": "SOUTH" },
+            { "text": "EAST" },
+            { "text": "WEST" }
+          ]
+        }
+      ]
+    }
+  ],
+  "vowels": [
+    {
+      "desc": "Seasons",
+      "data": [
+        { "solution": "Spring" },
+        { "solution": "Summer" },
+        { "solution": "Autumn" },
+        { "solution": "Winter" }
+      ]
+    },
+    {
+      "desc": "Card suits",
+      "data": [
+        { "solution": "Hearts" },
+        { "solution": "Diamonds" },
+        { "solution": "Clubs" },
+        { "solution": "Spades" }
+      ]
+    }
+  ]
+}

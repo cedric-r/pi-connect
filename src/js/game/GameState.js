@@ -1,18 +1,42 @@
 import update from 'immutability-helper';
 import TimerUI from './TimerUI.js';
 import Mechanics from '../game/Mechanics.js';
-import SAMPLE_GAME from '../game/SampleGame.js';
 
 const CONNECTIONS_TIMEOUT = 40 * 1000;
 const WALL_TIMEOUT = 2.5 * 60 * 1000;
 const WALL_WRONG_GUESS_TIMEOUT = 0.5 * 1000;
 const VOWELS_TIMEOUT = 90 * 1000;
 
+// Canonical stage identifiers, in the order they are played.
+const STAGE_ORDER = ['connections', 'sequences', 'wall', 'vowels'];
+
+// Accept the singular and plural spellings for the round names.
+function normaliseStageName(name) {
+	if (typeof name != 'string')
+		return null;
+	switch (name.trim().toLowerCase()) {
+		case 'connection':
+		case 'connections':
+			return 'connections';
+		case 'sequence':
+		case 'sequences':
+			return 'sequences';
+		case 'wall':
+		case 'walls':
+			return 'wall';
+		case 'vowel':
+		case 'vowels':
+			return 'vowels';
+		default:
+			return null;
+	}
+}
+
 class GameState {
 	constructor(game) {
 		this.game = game,
 		this.teams = [{
-			name: 'Enter Team Name',
+			name: (this.getNumTeams() == 1) ? 'Player' : 'Enter Team Name',
 			score: '0'
 		}, {
 			name: 'Enter Team Name',
@@ -20,7 +44,7 @@ class GameState {
 		}];
 		this.timer = new TimerUI(0);
 		this.turn = 0;
-		this.stage = GameState.STAGE_CONNECTIONS;
+		this.stage = this.getDefaultStage();
 		this.substage = GameState.SUBSTAGE_CHOOSE;
 		this.puzzleIndex = 0;
 		this.clueIndex = 0;
@@ -33,6 +57,49 @@ class GameState {
 			wrongGuessPenalty: null
 		};
 		this.chosen = [];
+	}
+	// How many teams are playing: 1 for a solo attempt at the puzzles, 2 for the
+	// usual head-to-head. Set with meta.teams or meta.singleTeam.
+	getNumTeams() {
+		const meta = this.game.meta || {};
+		if (meta.singleTeam)
+			return 1;
+		if (meta.teams != undefined) {
+			const n = Number(meta.teams);
+			if (n === 1)
+				return 1;
+		}
+		return 2;
+	}
+	// Every round the game file contains, in play order.
+	getAllStages() {
+		return [
+			{ id: GameState.STAGE_CONNECTIONS, name: 'connections', count: this.game.connections.length },
+			{ id: GameState.STAGE_SEQUENCES, name: 'sequences', count: this.game.sequences.length },
+			{ id: GameState.STAGE_WALL, name: 'wall', count: this.game.walls.length },
+			{ id: GameState.STAGE_VOWELS, name: 'vowels', count: this.game.vowels.length },
+		];
+	}
+	// The rounds actually being played: those with content, narrowed further by
+	// meta.stages when it is given. This is what lets a game be just the wall.
+	getEnabledStages() {
+		const stages = this.getAllStages().filter((s) => s.count > 0);
+		const want = (this.game.meta || {}).stages;
+		if (Array.isArray(want) && want.length > 0) {
+			const names = want.map(normaliseStageName).filter((n) => n != null);
+			const filtered = stages.filter((s) => names.includes(s.name));
+			if (filtered.length > 0)
+				return filtered;
+		}
+		return stages;
+	}
+	getStageName(stage) {
+		const found = this.getAllStages().find((s) => s.id == stage);
+		return found ? found.name : null;
+	}
+	getDefaultStage() {
+		const stages = this.getEnabledStages();
+		return (stages.length > 0) ? stages[0].id : GameState.STAGE_CONNECTIONS;
 	}
 	getChangeTeamName(teamId, newVal) {
 		return update(this, {
@@ -97,6 +164,8 @@ class GameState {
 		});
 	}
 	getChangeTurn() {
+		if (this.getNumTeams() < 2)
+			return this;
 		return update(this, {
 			turn: { $set: (this.turn + 1) % 2 }
 		});
@@ -123,23 +192,26 @@ class GameState {
 				[1]: { score: { $set: '0' } },
 			},
 			turn: { $set: 0 },
-			stage: { $set: GameState.STAGE_CONNECTIONS },
+			stage: { $set: this.getDefaultStage() },
 			substage: { $set: GameState.SUBSTAGE_CHOOSE },
 			chosen: { $set: [] }
 		});
 	}
 	getNewGame(newVal) {
-		return update(this.getResetMacro(), {
-			game: { $set: newVal }
-		});
+		// A new game may disagree about which rounds are played and how many
+		// teams there are, so start it cleanly rather than carrying state over.
+		return new GameState(newVal);
 	}
 	isConnectionsTypeStage() {
 		return this.stage == GameState.STAGE_CONNECTIONS ||
 			this.stage == GameState.STAGE_SEQUENCES;
 	}
 	isNextEnabled() {
-		if (this.substage == GameState.SUBSTAGE_CHOOSE)
-			return true;
+		if (this.substage == GameState.SUBSTAGE_CHOOSE) {
+			const stages = this.getEnabledStages();
+			const pos = stages.findIndex((s) => s.id == this.stage);
+			return pos != -1 && pos < stages.length - 1;
+		}
 		if (this.stage == GameState.STAGE_VOWELS)
 			return (this.puzzleIndex < this.game.vowels.length - 1) ||
 				(this.clueIndex < 3);
@@ -148,8 +220,11 @@ class GameState {
 		return this.clueIndex < 3;
 	}
 	isPrevEnabled() {
-		if (this.substage == GameState.SUBSTAGE_CHOOSE)
-			return this.stage != GameState.STAGE_CONNECTIONS;
+		if (this.substage == GameState.SUBSTAGE_CHOOSE) {
+			const stages = this.getEnabledStages();
+			const pos = stages.findIndex((s) => s.id == this.stage);
+			return pos > 0;
+		}
 		if (this.stage == GameState.STAGE_WALL &&
 				this.substage == GameState.STAGE_MAIN)
 			return false;
@@ -173,14 +248,21 @@ class GameState {
 				this.substage == GameState.SUBSTAGE_SECONDARY;
 		if (this.stage == GameState.STAGE_WALL)
 			return this.wall.found.length == 4;
-		if (this.stage == GameState.STAGE_VOWELS)
+		if (this.stage == GameState.STAGE_VOWELS) {
+			if (this.getNumTeams() < 2 &&
+					this.substage == GameState.SUBSTAGE_MAIN)
+				return true;
 			return this.substage == GameState.SUBSTAGE_BUZZED ||
 				this.substage == GameState.SUBSTAGE_SECONDARY;
+		}
 		console.error(`unrecognized stage ${this.stage}`);
 		return false;
 	}
 	isLeftRightEnabled() {
-		return this.stage == GameState.STAGE_VOWELS &&
+		// Only a head-to-head round needs "who buzzed first", so a solo game
+		// has no team picker.
+		return this.getNumTeams() > 1 &&
+			this.stage == GameState.STAGE_VOWELS &&
 			this.substage == GameState.SUBSTAGE_MAIN &&
 			!this.isRevealed;
 	}
@@ -220,14 +302,11 @@ class GameState {
 		if (!this.isNextEnabled())
 			return this;
 		if (this.substage == GameState.SUBSTAGE_CHOOSE) {
-			const stage =
-				(this.stage == GameState.STAGE_CONNECTIONS) ?
-					GameState.STAGE_SEQUENCES
-				: (this.stage == GameState.STAGE_SEQUENCES) ?
-					GameState.STAGE_WALL
-				: (this.stage == GameState.STAGE_WALL) ?
-					GameState.STAGE_VOWELS
-				: stage;
+			const stages = this.getEnabledStages();
+			const pos = stages.findIndex((s) => s.id == this.stage);
+			if (pos == -1 || pos >= stages.length - 1)
+				return this;
+			const stage = stages[pos + 1].id;
 			return (stage == GameState.STAGE_WALL ?
 				this.getChangeTurn() : this).getEnterStage(stage);
 		}
@@ -261,18 +340,16 @@ class GameState {
 		if (!this.isPrevEnabled())
 			return this;
 		if (this.substage == GameState.SUBSTAGE_CHOOSE) {
-			const stage =
-				(this.stage == GameState.STAGE_SEQUENCES) ?
-					GameState.STAGE_CONNECTIONS
-				: (this.stage == GameState.STAGE_WALL) ?
-					GameState.STAGE_SEQUENCES
-				: stage;
-			return this.getEnterStage(stage);
+			const stages = this.getEnabledStages();
+			const pos = stages.findIndex((s) => s.id == this.stage);
+			if (pos <= 0)
+				return this;
+			return this.getEnterStage(stages[pos - 1].id);
 		}
 		if (this.stage == GameState.STAGE_VOWELS) {
 			if (this.substage == GameState.SUBSTAGE_CATEGORY) {
 				if (this.puzzleIndex == 0)
-					return this.getEnterStage(GameState.STAGE_WALL);
+					return this.getEnterStage(this.getPrevStageId());
 				return update(this, {
 					substage: { $set: GameState.SUBSTAGE_MAIN },
 					puzzleIndex: { $set: this.puzzleIndex - 1 },
@@ -295,11 +372,16 @@ class GameState {
 			clueIndex: { $set: this.clueIndex - 1 }
 		});
 	}
+	getPrevStageId() {
+		const stages = this.getEnabledStages();
+		const pos = stages.findIndex((s) => s.id == this.stage);
+		return (pos > 0) ? stages[pos - 1].id : this.stage;
+	}
 	getBack() {
 		if (!this.isBackEnabled())
 			return this;
 		if (this.stage == GameState.STAGE_VOWELS)
-			return this.getEnterStage(GameState.STAGE_WALL);
+			return this.getEnterStage(this.getPrevStageId());
 		const changeTurn = this.stage == GameState.STAGE_WALL;
 		return update(
 			(changeTurn ? this.getChangeTurn() : this).getResetMicro(0), {
@@ -357,11 +439,17 @@ class GameState {
 		if (!this.isCorrectWrongEnabled())
 			return this;
 		if (this.isConnectionsTypeStage()) {
-			if (this.substage == GameState.SUBSTAGE_MAIN)
-				return update(this.getChangeTurn().getStopTimer(), {
-					substage: { $set: GameState.SUBSTAGE_SECONDARY },
-					clueIndex: { $set: 3 }
+			if (this.substage == GameState.SUBSTAGE_MAIN) {
+				if (this.getNumTeams() > 1)
+					return update(this.getChangeTurn().getStopTimer(), {
+						substage: { $set: GameState.SUBSTAGE_SECONDARY },
+						clueIndex: { $set: 3 }
+					});
+				return update(this.getStopTimer(), {
+					clueIndex: { $set: 3 },
+					isRevealed: { $set: true }
 				});
+			}
 			if (this.substage == GameState.SUBSTAGE_SECONDARY)
 				return update(this.getStopTimer(), {
 					clueIndex: { $set: 3 },
@@ -374,6 +462,11 @@ class GameState {
 				isRevealed: { $set: true }
 			});
 		if (this.stage == GameState.STAGE_VOWELS) {
+			if (this.substage == GameState.SUBSTAGE_MAIN &&
+					this.getNumTeams() < 2)
+				return update(this, {
+					isRevealed: { $set: true }
+				});
 			if (this.substage == GameState.SUBSTAGE_BUZZED)
 				return update(
 					this.getIncScore(this.turn, -1).getChangeTurn(), {
@@ -488,5 +581,6 @@ GameState.SUBSTAGE_SECONDARY = 1;
 GameState.SUBSTAGE_BUZZED = 2;
 GameState.SUBSTAGE_CATEGORY = 3;
 GameState.SUBSTAGE_CHOOSE = 4;
+GameState.STAGE_ORDER = STAGE_ORDER;
 
 export default GameState;
