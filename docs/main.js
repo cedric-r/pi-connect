@@ -1475,8 +1475,12 @@ var _WallPanel = function WallPanel(props) {
   for (var i = 0; i < props.found.length; i++) {
     _loop(i);
   }
+  // The groups whose connection has been named or passed on. Each one's
+  // solution is printed under its own row, so the wall explains itself: the
+  // four groups used to be named one at a time in a single line at the
+  // bottom, which a game that is only a wall never reached.
+  var asked = props.asked || [];
   var rows = [];
-  var solution = props.found.length == 4 ? props.data.groups[props.found[props.index]].solution : '';
   for (var _i = 0; _i < 4; _i++) {
     var cols = [];
     for (var j = 0; j < 4; j++) {
@@ -1490,17 +1494,18 @@ var _WallPanel = function WallPanel(props) {
         };
       }(index);
       var clue = props.data.groups[Math.trunc(index / 4)].data[index % 4];
-      var disabled = props.found.length == 4 && props.index != _i;
-      var btnStyle = disabled ? {
-        opacity: '.3'
-      } : {};
+      // Every row keeps its colour while the connections are being
+      // named: the rows already answered are the ones being read, so
+      // nothing is faded. The row being asked for is ringed instead.
+      var btnStyle = {};
+      if (_i == props.index && _i < props.found.length) btnStyle.outline = '3px solid #212529';
       if ('image' in clue) SetTileImageStyle(btnStyle, clue.image);
       cols.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         key: j,
         className: "col d-flex justify-content-center align-items-center px-0 wall-col"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
         type: "button",
-        className: "btn btn-lg w-100 h-100 ".concat(btnColor).concat(disabled ? ' disabled' : ''),
+        className: "btn btn-lg w-100 h-100 ".concat(btnColor),
         onClick: handleClick,
         style: btnStyle,
         dangerouslySetInnerHTML: 'html' in clue ? {
@@ -1514,10 +1519,27 @@ var _WallPanel = function WallPanel(props) {
         }
       }, clue.text) : null)));
     }
+    // The group's own solution, under its own four tiles, once its
+    // connection has been named or passed on — or all four at once when
+    // the wall is revealed. A row not explained yet gives nothing away.
+    var group = _i < props.found.length ? props.found[_i] : null;
+    var explained = group != null && (props.isRevealed || asked.includes(group));
     rows.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
       key: _i,
+      className: "d-flex flex-column flex-fill w-100"
+    }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
       className: "row flex-fill w-100 align-self-center wall-row"
-    }, cols));
+    }, cols), !explained ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      className: "row"
+    }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      className: "col"
+    }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h5", {
+      className: "mb-0",
+      style: {
+        color: 'midnightblue',
+        fontSize: 'clamp(11px, 2.6vw, 18px)'
+      }
+    }, props.data.groups[group].solution)))));
   }
   var numLives = props.lives == undefined ? 3 : props.lives;
   var strikesFrom = props.livesFrom == undefined ? 2 : props.livesFrom;
@@ -1585,15 +1607,6 @@ var _WallPanel = function WallPanel(props) {
       whiteSpace: 'nowrap'
     }
   }, props.skillLabel) : null)));
-  rows.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-    key: "solution",
-    className: "row"
-  }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
-    className: "col".concat(props.isRevealed ? '' : ' invisible'),
-    style: {
-      color: 'midnightblue'
-    }
-  }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h3", null, solution))));
   return rows;
 };
 _WallPanel.btnColors = ['btn-success', 'btn-danger', 'btn-warning', 'btn-info'];
@@ -1607,6 +1620,7 @@ _WallPanel.propTypes = {
   livesFrom: (prop_types_default()).number,
   skillLabel: (prop_types_default()).string,
   isRevealed: (prop_types_default()).bool.isRequired,
+  asked: prop_types_default().arrayOf((prop_types_default()).number),
   onClick: (prop_types_default()).func.isRequired
 };
 /* harmony default export */ const Wall = (_WallPanel);
@@ -2164,6 +2178,20 @@ class GameState {
 		// got: the vowels round has no other way to finish.
 		return this.isStageTimeUp() ||
 			this.getPlayedCount(stage) >= stage.count;
+	}
+	// The wall still has a connection to ask for: a resolved group whose
+	// connection has not been named or passed on yet.
+	isWallAsking() {
+		return this.getPendingWallGroup() != null;
+	}
+	// The board a game ends on. A game that is only the wall ends on the
+	// wall, because that is where its four groups are explained — one by one,
+	// as their connections are named — so the wall must not be taken away at
+	// the moment the last group lands. Every other game ends on the scores.
+	endsOnTheWall() {
+		return this.stage == GameState.STAGE_WALL &&
+			this.substage != GameState.SUBSTAGE_CHOOSE &&
+			this.isGameComplete() && !this.isWallAsking();
 	}
 	// The puzzle on screen, finished: answered, or a wall with all four groups
 	// in. This is what tells the Turn button there is nothing left to turn.
@@ -2902,6 +2930,16 @@ GameState.AnswerTokens = (value) => GameState.NormaliseAnswer(value)
 	.split(' ')
 	.filter((word) => word.length > 0 &&
 		ANSWER_FILLER.indexOf(word) == -1);
+// A word with its own negation taken off: "unnumbered" -> "numbered",
+// "irrational" -> "rational". The prefix alone is not a negation, so what is
+// left has to stand as a word of its own.
+GameState.StripNegation = (word) => {
+	for (const prefix of ['un', 'non', 'in', 'im', 'ir', 'il', 'dis', 'anti']) {
+		if (word.startsWith(prefix) && word.length - prefix.length >= 3)
+			return word.slice(prefix.length);
+	}
+	return word;
+};
 // How alike two words are: the same word, the same word with a plural, or one
 // typo apart. Below WORD_MATCH they are simply different words.
 GameState.WordSimilarity = (a, b) => {
@@ -2910,6 +2948,12 @@ GameState.WordSimilarity = (a, b) => {
 	const stem = (word) => word.replace(/(ies|es|s)$/, '');
 	if (stem(a) === stem(b))
 		return 0.95;
+	// A word and its own negation are a letter or two apart and mean the
+	// opposite — "numbered" against "unnumbered" — and a wall's accepts list,
+	// where the wordings a player might reach for are written out by hand, is
+	// exactly where such a pair turns up. Never alike, however close.
+	if (GameState.StripNegation(a) === b || GameState.StripNegation(b) === a)
+		return 0;
 	const distance = GameState.EditDistance(a, b);
 	return Math.max(0, 1 - distance / Math.max(a.length, b.length));
 };
@@ -4054,6 +4098,30 @@ var GameUI = /*#__PURE__*/function (_Component) {
     // the sitting's total, which is every game played so far. This is the end
     // of the game and nothing follows it — no next game, by itself or on a
     // button. The launcher (Config) is how another game is chosen.
+    // The end of a game that is only the wall. The wall is still on screen —
+    // that is where the four groups are explained — so the totals go
+    // underneath it rather than in place of it.
+  }, {
+    key: "renderWallDone",
+    value: function renderWallDone() {
+      var game = this.state.game;
+      var running = game.getRunningTotals();
+      var carried = game.getCarriedTotals();
+      var anyCarried = carried[0] != 0 || carried[1] != 0;
+      var numTeams = game.getNumTeams();
+      var scores = [];
+      for (var i = 0; i < numTeams; i++) scores.push("".concat(game.teams[i].name, " ").concat(running[i]));
+      return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "row",
+        key: "wallDone"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "col text-muted"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h5", {
+        className: "mb-0"
+      }, "That\u2019s the game \u2014 ", scores.join(', '), anyCarried ? ', every wall played added up' : '', "."), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        className: "mb-0"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("small", null, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "Config"), " opens the launcher when you want another wall, and ", /*#__PURE__*/(react_production_min_namespaceFn().createElement)("strong", null, "Scores"), " shows what each group was worth."))));
+    }
   }, {
     key: "renderFinalScores",
     value: function renderFinalScores() {
@@ -4847,8 +4915,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 18:23"
-      }, "0d36ff8")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 19:43"
+      }, "5bf21e2-dirty")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -5109,17 +5177,32 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var chooseHeader = stage == game_GameState.STAGE_CONNECTIONS ? 'Connections' : stage == game_GameState.STAGE_SEQUENCES ? 'Sequences' : stage == game_GameState.STAGE_WALL ? 'Wall' : '';
       var isActive = timer.isRunning();
       var numPanelChoices = stage == game_GameState.STAGE_CONNECTIONS ? game.game.connections.length : stage == game_GameState.STAGE_SEQUENCES ? game.game.sequences.length : game.game.walls.length;
+      // The group whose connection is being asked for, if any. That is the
+      // row the wall rings, so the question and the four tiles it is about
+      // are seen together.
+      var pendingWallGroup = stage == game_GameState.STAGE_WALL ? game.getPendingWallGroup() : null;
+      // The row the wall rings: the one being asked for, so the question and
+      // the four tiles it is about are seen together. Nothing is ringed while
+      // the wall is still being solved — there is no question yet, and a ring
+      // on the first row said there was.
+      var wallRowIndex = pendingWallGroup != null && game.wall.found.length == 4 ? game.wall.found.indexOf(pendingWallGroup) : -1;
       // A game that ends at its chooser hands over by itself; a game that
       // ends on the vowels board stops there, and the scores are the board.
-      var showFinalScores = game.isGameComplete() && substage != game_GameState.SUBSTAGE_CHOOSE;
-      var panel = showFinalScores ? this.renderFinalScores() : substage == game_GameState.SUBSTAGE_CHOOSE ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)(Choose, {
+      // A game that is only the wall is the third case: the wall stays,
+      // because the four groups are explained on it, and the totals go under
+      // it (renderWallDone) instead of taking it away.
+      var wallAsks = stage == game_GameState.STAGE_WALL && game.isWallAsking();
+      var showFinalScores = game.isGameComplete() && substage != game_GameState.SUBSTAGE_CHOOSE && !wallAsks;
+      var wallEndsTheGame = game.endsOnTheWall();
+      var panel = substage == game_GameState.SUBSTAGE_CHOOSE ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)(Choose, {
         numChoices: numPanelChoices,
         chosen: game.chosen,
         header: chooseHeader,
         onClick: this.handleChooseClick
-      }) : stage == game_GameState.STAGE_WALL ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)(Wall, {
+      }) : stage == game_GameState.STAGE_WALL ? [/*#__PURE__*/(react_production_min_namespaceFn().createElement)(Wall, {
+        key: "wall",
         data: game.game.walls[game.puzzleIndex],
-        index: game.clueIndex,
+        index: wallRowIndex,
         progressVal: progressVal,
         isRevealed: game.isRevealed,
         strikes: game.wall.strikes,
@@ -5129,8 +5212,9 @@ var GameUI = /*#__PURE__*/function (_Component) {
         lifeToken: game.game.meta.wallLifeToken,
         selected: game.wall.selected,
         found: game.wall.found,
+        asked: game.wall.askedConnections,
         onClick: this.handleWallClick
-      }) : this.state.game.isConnectionsTypeStage() ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)(Connections, {
+      }), wallEndsTheGame ? this.renderWallDone() : null] : showFinalScores ? this.renderFinalScores() : this.state.game.isConnectionsTypeStage() ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)(Connections, {
         data: stage == game_GameState.STAGE_CONNECTIONS ? game.game.connections[game.puzzleIndex] : game.game.sequences[game.puzzleIndex],
         index: game.clueIndex,
         progressVal: progressVal,
@@ -5212,7 +5296,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("input", {
         type: "text",
         className: "form-control",
-        placeholder: isWallConnection ? 'Name the connection, then press Enter or Check' : 'Type the answer, then press Enter or Check',
+        placeholder: isWallConnection ? 'Name the connection — a few words, then Enter or Check' : 'Type the answer, then press Enter or Check',
         value: this.state.answerText,
         readOnly: eitherBlocked,
         onChange: this.handleAnswerChange,
@@ -5349,13 +5433,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "0d36ff8" + ', built ' + "2026-12-20 18:23"
+        title: 'Build ' + "5bf21e2-dirty" + ', built ' + "2026-12-20 19:43"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "0d36ff8")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "5bf21e2-dirty")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
