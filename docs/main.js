@@ -1945,6 +1945,23 @@ class GameState {
 		// round in front of them, which cannot say whether the game is over.
 		this.played = {};
 	}
+	// The points from the games already played in this sitting. They travel
+	// in the spec (meta.carried), so every device at a table counts the same
+	// and a device that joins late reads them there; the game in front of
+	// them still keeps its own score. Nothing is carried until a game is
+	// handed on (see Main.advanceToNextGame), so a game opened fresh from
+	// the launcher starts everybody at nothing.
+	getCarriedTotals() {
+		const meta = this.game.meta || {};
+		const raw = Array.isArray(meta.carried) ? meta.carried : [];
+		return [parseInt(raw[0]) || 0, parseInt(raw[1]) || 0];
+	}
+	// This game plus everything before it: what the scores are read as.
+	getRunningTotals() {
+		const carried = this.getCarriedTotals();
+		const totals = this.getTotals();
+		return [carried[0] + totals[0], carried[1] + totals[1]];
+	}
 	// How many teams are playing: 1 for a solo attempt at the puzzles, 2 for the
 	// usual head-to-head. Set with meta.teams or meta.singleTeam.
 	getNumTeams() {
@@ -2111,6 +2128,27 @@ class GameState {
 			return false;
 		return this.getTimeout() != 0 && this.timer.isExpired();
 	}
+	// The vowels round's clock has run out. The round is over: no more clues
+	// and no more buzzing, and what is left is the score.
+	isVowelsTimeUp() {
+		if (this.stage != GameState.STAGE_VOWELS)
+			return false;
+		return this.getTimeout() != 0 && this.timer.isExpired();
+	}
+	// The round on screen is over because its clock took the rest of it.
+	// Only the vowels round ends this way: the wall keeps its tiles and
+	// asks for the connections, and the other rounds are not timed.
+	isStageTimeUp() {
+		return this.isVowelsTimeUp();
+	}
+	// The vowels round, out of time: the clue that was up is shown with its
+	// answer, and there is nothing left to buzz or to type.
+	getVowelsRoundOver() {
+		return immutability_helper_default()()(this, {
+			substage: { $set: GameState.SUBSTAGE_MAIN },
+			isRevealed: { $set: true }
+		});
+	}
 	// The screen a round opens on: the vowels round announces its category
 	// first, and every other round opens on its board of puzzles.
 	static GetOpeningSubstage(stage) {
@@ -2122,7 +2160,10 @@ class GameState {
 		const stage = this.getAllStages().find((s) => s.id == this.stage);
 		if (!stage || stage.count == 0)
 			return false;
-		return this.getPlayedCount(stage) >= stage.count;
+		// A round whose clock ran out is over, however far into it they
+		// got: the vowels round has no other way to finish.
+		return this.isStageTimeUp() ||
+			this.getPlayedCount(stage) >= stage.count;
 	}
 	// The puzzle on screen, finished: answered, or a wall with all four groups
 	// in. This is what tells the Turn button there is nothing left to turn.
@@ -2135,7 +2176,11 @@ class GameState {
 		const stages = this.getEnabledStages();
 		if (stages.length == 0)
 			return false;
-		return stages.every((s) => this.getPlayedCount(s) >= s.count);
+		// A round whose clock has run out is over, and it is the round on
+		// screen — the vowels round, which has no other way to finish.
+		return stages.every((s) =>
+			(this.isStageTimeUp() && s.id == this.stage) ||
+			this.getPlayedCount(s) >= s.count);
 	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
@@ -2264,8 +2309,23 @@ class GameState {
 		if (this.substage == GameState.SUBSTAGE_CHOOSE)
 			return (this.isNextEnabled() && this.isStageComplete()) ?
 				this.getNext() : this.getChangeTurn();
-		if (this.isPuzzleFinished())
+		if (this.isPuzzleFinished()) {
+			// A round with a chooser is left by walking back to the board.
+			// The vowels round has no board to walk back to, so leaving it
+			// is the next round — or, at the end of the game, nothing at
+			// all. Walking back would land on the round that has just
+			// finished and start it again.
+			if (this.stage == GameState.STAGE_VOWELS) {
+				const stages = this.getEnabledStages();
+				const pos = stages.findIndex((s) => s.id == this.stage);
+				if (pos == -1 || pos >= stages.length - 1)
+					return this;
+				return immutability_helper_default()()(this, {
+					turn: { $set: 0 }
+				}).getEnterStage(stages[pos + 1].id);
+			}
 			return this.getBack();
+		}
 		return this.getChangeTurn();
 	}
 	getResetMicro(timeout) {
@@ -2744,11 +2804,19 @@ class GameState {
 	getUpdateTimer() {
 		if (!(this.timer.isRunning() && this.timer.isExpired()))
 			return this;
-		return immutability_helper_default()()(this.getStopTimer(), {
+		const stopped = immutability_helper_default()()(this.getStopTimer(), {
 			wall: {
 				selected: { $set: [] }
 			}
 		});
+		// The vowels round is over when its clock is. It has no chooser and
+		// no Next to press, so the clock is the only thing that can end it —
+		// and ending it is what ends the game, where the scores are read.
+		// The relay runs this chain before every move, so a move arriving
+		// after the clock is refused there too.
+		if (stopped.isVowelsTimeUp())
+			return stopped.getVowelsRoundOver();
+		return stopped;
 	}
 	getUpdateWrongGuessPenalty() {
 		if (this.wall.wrongGuessPenalty == null)
@@ -3251,6 +3319,7 @@ var GameUI = /*#__PURE__*/function (_Component) {
     _this.handleAnswerCheck = _this.handleAnswerCheck.bind(_this);
     _this.handleAnswerSkip = _this.handleAnswerSkip.bind(_this);
     _this.advanceToNextGame = _this.advanceToNextGame.bind(_this);
+    _this.handleNextGame = _this.handleNextGame.bind(_this);
     _this.handleLiveCode = _this.handleLiveCode.bind(_this);
     _this.handleLiveJoinCode = _this.handleLiveJoinCode.bind(_this);
     _this.handleLiveRole = _this.handleLiveRole.bind(_this);
@@ -3891,6 +3960,11 @@ var GameUI = /*#__PURE__*/function (_Component) {
         return resp.ok ? resp.json() : Promise.reject(new Error("HTTP ".concat(resp.status)));
       }).then(function (raw) {
         var withMeta = applyLauncherSettings(raw, null, teams, skill);
+        // The points travel with the next game, so the table keeps one
+        // running total over everything played. They go in the spec
+        // because the table plays the spec: every device counts the
+        // same, including one that joins later.
+        withMeta.meta.carried = _this6.state.game.getRunningTotals();
         var live = _this6.state.live;
         if (live) {
           // The table owns the game, so the table moves on to the next
@@ -3920,6 +3994,60 @@ var GameUI = /*#__PURE__*/function (_Component) {
       });
     }
 
+    // The scores at the end of a game: what each team took in this one and
+    // the running total over everything played since the table was opened.
+    // The rounds that end at their chooser hand over by themselves, so this
+    // is for the round that ends on its own board — the vowels round, whose
+    // clock is what ends the game.
+  }, {
+    key: "renderFinalScores",
+    value: function renderFinalScores() {
+      var game = this.state.game;
+      var totals = game.getTotals();
+      var carried = game.getCarriedTotals();
+      var running = game.getRunningTotals();
+      var numTeams = game.getNumTeams();
+      var anyCarried = carried[0] != 0 || carried[1] != 0;
+      var live = this.state.live;
+      var cards = [];
+      for (var i = 0; i < numTeams; i++) {
+        cards.push(/*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+          className: "col text-center",
+          key: i
+        }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h5", {
+          className: "mb-1"
+        }, game.teams[i].name), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+          style: {
+            fontSize: 'clamp(34px, 9vw, 60px)'
+          }
+        }, running[i]), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+          className: "text-muted mb-0"
+        }, anyCarried ? totals[i] + ' this game, ' + carried[i] + ' before it' : 'this game')));
+      }
+      var more = (this.state.games || []).length > 1;
+      var nextGame = more && (!live || live.host) ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("button", {
+        type: "button",
+        className: "btn btn-primary",
+        onClick: this.handleNextGame
+      }, "Next game") : null;
+      return /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "row flex-fill align-items-center"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "col"
+      }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("h3", {
+        className: "text-muted text-center mb-4"
+      }, "That\u2019s the game"), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "row"
+      }, cards), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+        className: "text-center mt-4"
+      }, nextGame)));
+    }
+  }, {
+    key: "handleNextGame",
+    value: function handleNextGame(e) {
+      if (e && e.target && e.target.blur) e.target.blur();
+      this.advanceToNextGame();
+    }
     // The next game in the list, on this device. At a table the host is the one
     // that asked for it, so it is also the one that starts playing it.
   }, {
@@ -4449,6 +4577,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var game = this.state.game;
       var log = game.scoreLog || [];
       var totals = game.getTotals();
+      var carried = game.getCarriedTotals();
+      var running = game.getRunningTotals();
       var numTeams = game.getNumTeams();
       var columns = [];
       var _loop3 = function _loop3(i) {
@@ -4462,7 +4592,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
           className: "mb-1"
         }, game.teams[i].name, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
           className: "badge badge-info ml-2"
-        }, totals[i])), entries.length == 0 ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
+        }, totals[i]), carried[0] != 0 || carried[1] != 0 ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
+          className: "badge badge-secondary ml-2",
+          title: "This game plus every game played before it"
+        }, running[i], " all games") : null), entries.length == 0 ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)("p", {
           className: "text-muted"
         }, "Nothing yet.") : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("ul", {
           className: "list-unstyled mb-0"
@@ -4667,8 +4800,8 @@ var GameUI = /*#__PURE__*/function (_Component) {
         style: {
           fontSize: '13px'
         },
-        title: 'Built ' + "2026-12-20 17:26"
-      }, "73300bb")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
+        title: 'Built ' + "2026-12-20 17:32"
+      }, "a9d55fb")), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("a", {
         className: "ml-auto",
         href: "manual.html",
         target: "_blank",
@@ -4921,7 +5054,10 @@ var GameUI = /*#__PURE__*/function (_Component) {
       var chooseHeader = stage == game_GameState.STAGE_CONNECTIONS ? 'Connections' : stage == game_GameState.STAGE_SEQUENCES ? 'Sequences' : stage == game_GameState.STAGE_WALL ? 'Wall' : '';
       var isActive = timer.isRunning();
       var numPanelChoices = stage == game_GameState.STAGE_CONNECTIONS ? game.game.connections.length : stage == game_GameState.STAGE_SEQUENCES ? game.game.sequences.length : game.game.walls.length;
-      var panel = substage == game_GameState.SUBSTAGE_CHOOSE ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)(Choose, {
+      // A game that ends at its chooser hands over by itself; a game that
+      // ends on the vowels board stops there, and the scores are the board.
+      var showFinalScores = game.isGameComplete() && substage != game_GameState.SUBSTAGE_CHOOSE;
+      var panel = showFinalScores ? this.renderFinalScores() : substage == game_GameState.SUBSTAGE_CHOOSE ? /*#__PURE__*/(react_production_min_namespaceFn().createElement)(Choose, {
         numChoices: numPanelChoices,
         chosen: game.chosen,
         header: chooseHeader,
@@ -5158,13 +5294,13 @@ var GameUI = /*#__PURE__*/function (_Component) {
         }
       }, skill.label)), /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
-        title: 'Build ' + "73300bb" + ', built ' + "2026-12-20 17:26"
+        title: 'Build ' + "a9d55fb" + ', built ' + "2026-12-20 17:32"
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {
         className: "text-muted",
         style: {
           fontSize: '12px'
         }
-      }, "73300bb")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
+      }, "a9d55fb")), !this.state.live ? null : /*#__PURE__*/(react_production_min_namespaceFn().createElement)("div", {
         className: "d-flex align-items-center ml-2",
         title: blocked ? judgeBlocked ? 'Someone else is playing: you are watching this table.' : 'You are marking this table; the team on turn plays it.' : 'The controls are yours.'
       }, /*#__PURE__*/(react_production_min_namespaceFn().createElement)("span", {

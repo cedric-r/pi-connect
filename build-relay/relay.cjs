@@ -561,6 +561,23 @@ class GameState {
 		// round in front of them, which cannot say whether the game is over.
 		this.played = {};
 	}
+	// The points from the games already played in this sitting. They travel
+	// in the spec (meta.carried), so every device at a table counts the same
+	// and a device that joins late reads them there; the game in front of
+	// them still keeps its own score. Nothing is carried until a game is
+	// handed on (see Main.advanceToNextGame), so a game opened fresh from
+	// the launcher starts everybody at nothing.
+	getCarriedTotals() {
+		const meta = this.game.meta || {};
+		const raw = Array.isArray(meta.carried) ? meta.carried : [];
+		return [parseInt(raw[0]) || 0, parseInt(raw[1]) || 0];
+	}
+	// This game plus everything before it: what the scores are read as.
+	getRunningTotals() {
+		const carried = this.getCarriedTotals();
+		const totals = this.getTotals();
+		return [carried[0] + totals[0], carried[1] + totals[1]];
+	}
 	// How many teams are playing: 1 for a solo attempt at the puzzles, 2 for the
 	// usual head-to-head. Set with meta.teams or meta.singleTeam.
 	getNumTeams() {
@@ -727,6 +744,27 @@ class GameState {
 			return false;
 		return this.getTimeout() != 0 && this.timer.isExpired();
 	}
+	// The vowels round's clock has run out. The round is over: no more clues
+	// and no more buzzing, and what is left is the score.
+	isVowelsTimeUp() {
+		if (this.stage != GameState.STAGE_VOWELS)
+			return false;
+		return this.getTimeout() != 0 && this.timer.isExpired();
+	}
+	// The round on screen is over because its clock took the rest of it.
+	// Only the vowels round ends this way: the wall keeps its tiles and
+	// asks for the connections, and the other rounds are not timed.
+	isStageTimeUp() {
+		return this.isVowelsTimeUp();
+	}
+	// The vowels round, out of time: the clue that was up is shown with its
+	// answer, and there is nothing left to buzz or to type.
+	getVowelsRoundOver() {
+		return immutability_helper_default()()(this, {
+			substage: { $set: GameState.SUBSTAGE_MAIN },
+			isRevealed: { $set: true }
+		});
+	}
 	// The screen a round opens on: the vowels round announces its category
 	// first, and every other round opens on its board of puzzles.
 	static GetOpeningSubstage(stage) {
@@ -738,7 +776,10 @@ class GameState {
 		const stage = this.getAllStages().find((s) => s.id == this.stage);
 		if (!stage || stage.count == 0)
 			return false;
-		return this.getPlayedCount(stage) >= stage.count;
+		// A round whose clock ran out is over, however far into it they
+		// got: the vowels round has no other way to finish.
+		return this.isStageTimeUp() ||
+			this.getPlayedCount(stage) >= stage.count;
 	}
 	// The puzzle on screen, finished: answered, or a wall with all four groups
 	// in. This is what tells the Turn button there is nothing left to turn.
@@ -751,7 +792,11 @@ class GameState {
 		const stages = this.getEnabledStages();
 		if (stages.length == 0)
 			return false;
-		return stages.every((s) => this.getPlayedCount(s) >= s.count);
+		// A round whose clock has run out is over, and it is the round on
+		// screen — the vowels round, which has no other way to finish.
+		return stages.every((s) =>
+			(this.isStageTimeUp() && s.id == this.stage) ||
+			this.getPlayedCount(s) >= s.count);
 	}
 	// Every round the game file contains, in play order.
 	getAllStages() {
@@ -880,8 +925,23 @@ class GameState {
 		if (this.substage == GameState.SUBSTAGE_CHOOSE)
 			return (this.isNextEnabled() && this.isStageComplete()) ?
 				this.getNext() : this.getChangeTurn();
-		if (this.isPuzzleFinished())
+		if (this.isPuzzleFinished()) {
+			// A round with a chooser is left by walking back to the board.
+			// The vowels round has no board to walk back to, so leaving it
+			// is the next round — or, at the end of the game, nothing at
+			// all. Walking back would land on the round that has just
+			// finished and start it again.
+			if (this.stage == GameState.STAGE_VOWELS) {
+				const stages = this.getEnabledStages();
+				const pos = stages.findIndex((s) => s.id == this.stage);
+				if (pos == -1 || pos >= stages.length - 1)
+					return this;
+				return immutability_helper_default()()(this, {
+					turn: { $set: 0 }
+				}).getEnterStage(stages[pos + 1].id);
+			}
 			return this.getBack();
+		}
 		return this.getChangeTurn();
 	}
 	getResetMicro(timeout) {
@@ -1360,11 +1420,19 @@ class GameState {
 	getUpdateTimer() {
 		if (!(this.timer.isRunning() && this.timer.isExpired()))
 			return this;
-		return immutability_helper_default()()(this.getStopTimer(), {
+		const stopped = immutability_helper_default()()(this.getStopTimer(), {
 			wall: {
 				selected: { $set: [] }
 			}
 		});
+		// The vowels round is over when its clock is. It has no chooser and
+		// no Next to press, so the clock is the only thing that can end it —
+		// and ending it is what ends the game, where the scores are read.
+		// The relay runs this chain before every move, so a move arriving
+		// after the clock is refused there too.
+		if (stopped.isVowelsTimeUp())
+			return stopped.getVowelsRoundOver();
+		return stopped;
 	}
 	getUpdateWrongGuessPenalty() {
 		if (this.wall.wrongGuessPenalty == null)
