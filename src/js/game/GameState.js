@@ -632,9 +632,14 @@ class GameState {
 			return this;
 		if (this.stage == GameState.STAGE_VOWELS)
 			return this.getEnterStage(this.getPrevStageId());
-		// The turn moves when a question is finished, not when they walk back
-		// to the board, or a finished wall would move it twice.
-		return update(this.getResetMicro(0), {
+		// The other rounds have already moved the turn by the time anyone
+		// walks back, so they must not move it again here. The wall is the
+		// opposite: it has not moved the turn at all — the connections behind
+		// its groups are still that team's to name — so leaving it is what
+		// hands it on, exactly once.
+		const leave = (this.stage == GameState.STAGE_WALL) ?
+			this.getChangeTurn() : this;
+		return update(leave.getResetMicro(0), {
 			substage: { $set: GameState.SUBSTAGE_CHOOSE }
 		});
 	}
@@ -643,6 +648,8 @@ class GameState {
 			return this;
 		if (this.stage == GameState.STAGE_WALL &&
 				this.wall.found.length != 4)
+			// Revealing the groups does not hand the wall over either: they
+			// still name the connections behind them, and leaving passes it on.
 			return update(this.getStopTimer().getRecordPlayed(), {
 				wall: {
 					found: {
@@ -650,7 +657,7 @@ class GameState {
 					},
 					selected: { $set: [] }
 				}
-			}).getChangeTurn();
+			});
 		return update(this, {
 			isRevealed: { $set: !this.isRevealed }
 		});
@@ -825,10 +832,12 @@ class GameState {
 					wallPoints: { $set: this.wall.wallPoints + inc }
 				}
 			});
-			// The wall is one question on the board, so finishing it hands the
-			// next pick to the other team just as answering a connection does.
-			// The points are scored first, on the team that played it.
-			return done ? scored.getChangeTurn() : scored;
+			// Getting the last group in does NOT hand the wall over: the
+			// connections behind the groups are still to be named, and naming
+			// them is part of playing the wall. The wall is one team's from the
+			// first tile to the last bonus, and leaving it is what passes it on
+			// (getBack). The points are scored on the team that played it.
+			return scored;
 		}
 		const strikes = (this.wall.found.length >= skill.livesFrom) ?
 			(this.wall.strikes + 1) : this.wall.strikes;
