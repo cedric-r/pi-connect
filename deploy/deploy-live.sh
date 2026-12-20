@@ -1,29 +1,52 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# deploy-live.sh — install and restart the live table relay on vps4.
+# deploy-live.sh — install and restart the live table on vps4.
 #
-# The relay is a small Python service (live/server.py) that holds no game logic:
-# it keeps a room's roster and fans actions out to the devices at the table. It
-# listens on 127.0.0.1 only; Apache proxies /live/ to it, behind the same
-# password as the rest of the site.
+# The live table is the relay in live/relay.mjs: it holds the game itself and
+# applies every move with the same game modules the browser plays with, so a
+# device cannot award itself points, answer out of turn or reopen a played
+# puzzle. It is bundled by webpack.relay.js into one file, so the server needs a
+# Node runtime and nothing else — no npm, no node_modules, no install step.
 #
-# Run this after changing live/server.py or the vhost. It needs sudo on the box,
-# which jeeves has.
+# Run this after changing live/relay.mjs, anything under src/js/game/, or the
+# vhost. It needs sudo on the box, which jeeves has.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
 SITE=connect.raguenaud.org
 HOST="${CONNECT_HOST:-jeeves-vps4}"
-IP=57.129.12.177
 DIR=/opt/connect-live
+NODE_VERSION="${NODE_VERSION:-v22.11.0}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 
+echo "=== bundling the relay ==="
+( cd "$REPO" && npx webpack --config webpack.relay.js 2>&1 | tail -2 )
+[ -f "$REPO/build-relay/relay.cjs" ] || {
+  echo "no build-relay/relay.cjs — did webpack.relay.js run?" >&2; exit 4; }
+
+echo
+echo "=== a Node runtime, once ==="
+# Only needed to run the relay; nothing else on the box uses it, so it lives
+# beside the relay rather than in /usr.
+ssh "$HOST" "if [ -x $DIR/node/bin/node ]; then \
+    echo \"    already there: \$($DIR/node/bin/node --version)\"; \
+  else \
+    sudo install -d -o www-data -g www-data -m 0755 $DIR && \
+    curl -sL https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION-linux-x64.tar.xz \
+      -o /tmp/node.tar.xz && \
+    sudo tar -xJf /tmp/node.tar.xz -C $DIR && \
+    sudo mv $DIR/node-$NODE_VERSION-linux-x64 $DIR/node && \
+    sudo chown -R root:root $DIR/node && rm -f /tmp/node.tar.xz && \
+    echo \"    installed \$($DIR/node/bin/node --version)\"; \
+  fi"
+
+echo
 echo "=== installing the relay ==="
-scp -q "$REPO/live/server.py" "$HOST":/tmp/connect-live-server.py
-ssh "$HOST" "sudo install -d -o www-data -g www-data -m 0755 $DIR && \
-  sudo install -o www-data -g www-data -m 0644 /tmp/connect-live-server.py $DIR/server.py && \
-  rm -f /tmp/connect-live-server.py && ls -l $DIR/server.py"
+scp -q "$REPO/build-relay/relay.cjs" "$HOST":/tmp/connect-live-relay.cjs
+ssh "$HOST" "sudo install -o www-data -g www-data -m 0644 /tmp/connect-live-relay.cjs $DIR/relay.cjs && \
+  rm -f /tmp/connect-live-relay.cjs && sudo rm -f $DIR/server.py && \
+  sudo rm -rf $DIR/__pycache__ && ls -l $DIR"
 
 echo
 echo "=== the systemd unit ==="
@@ -38,7 +61,7 @@ User=www-data
 Group=www-data
 Environment=LIVE_HOST=127.0.0.1
 Environment=LIVE_PORT=8130
-ExecStart=/usr/bin/python3 /opt/connect-live/server.py
+ExecStart=/opt/connect-live/node/bin/node /opt/connect-live/relay.cjs
 Restart=always
 RestartSec=2
 NoNewPrivileges=yes
@@ -61,9 +84,11 @@ ssh "$HOST" "sudo install -m 0644 /tmp/connect-vhost.conf /etc/apache2/sites-ava
 
 echo
 echo "=== checking ==="
-ssh "$HOST" "curl -s -o /dev/null -w '  relay on the box:   %{http_code}\\n' http://127.0.0.1:8130/live/health"
-curl -s -o /dev/null -w "  without a password: %{http_code} (401 expected)\n" \
-  --resolve "$SITE:443:$IP" "https://$SITE/live/health"
-curl -s -w "\n" --resolve "$SITE:443:$IP" -u "connect:${CONNECT_PASSWORD:-}" \
-  "https://$SITE/live/health"
+echo -n "  relay on the box:   "
+ssh "$HOST" "curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8130/live/health"
+echo -n "  without a password: "
+curl -s -o /dev/null -w '%{http_code} (401 expected)\n' --resolve "$SITE:443:57.129.12.177" "https://$SITE/live/health"
+echo -n "  with the password:  "
+curl -s --resolve "$SITE:443:57.129.12.177" -u "connect:${CONNECT_PASSWORD:-}" "https://$SITE/live/health"
+echo
 echo "  live tables are up at https://$SITE/"

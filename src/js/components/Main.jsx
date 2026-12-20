@@ -11,6 +11,8 @@ import GamepadsConfig from './GamepadsConfig.jsx';
 import GameData from '../game/GameData.js';
 import Mechanics from '../game/Mechanics.js';
 import GameState from '../game/GameState.js';
+import parseGame from '../game/ParseGame.js';
+import { applyAction as applyGameAction } from '../game/Actions.js';
 import TimerUI from '../game/TimerUI.js';
 import SAMPLE_GAME from '../game/SampleGame.js';
 import Util from '../Util.js';
@@ -22,10 +24,6 @@ const STAGE_LABELS = {
 	wall: 'Wall',
 	vowels: 'Vowels',
 };
-
-function parseGame(jsonData) {
-	return new GameData(jsonData);
-}
 
 // Accept singular or plural round names wherever a stage is named.
 function normaliseStage(name) {
@@ -388,30 +386,13 @@ class GameUI extends Component {
 		// On the wall the box is asking for the connection behind a group that
 		// has just been resolved, and the reward is a bonus rather than the
 		// points for the tiles.
+		// The text goes to the judge; it decides, and at a table the relay
+		// decides for everyone, so no device can mark its own answer right.
 		if (game.stage == GameState.STAGE_WALL) {
-			const answers = game.getWallConnectionAnswers();
-			const ok = GameState.IsAnswerAcceptable(given, answers);
-			const bonus = game.getWallConnectionBonus();
-			const message = ok ?
-				`Correct — ${bonus} bonus point${bonus == 1 ? '' : 's'}.`
-				: `Not it — it was: ${answers[0]}`;
-			this.play('connection', [given, ok, message]);
+			this.play('connection', [given]);
 			return;
 		}
-		const ok = GameState.IsAnswerAcceptable(given, game.getCurrentAnswers());
-		// What the clue in front of them was worth — read before marking, which
-		// jumps the clue index to the end of the puzzle.
-		const points = game.isConnectionsTypeStage() ?
-			Mechanics.IndexToPoints(game.clueIndex) : 1;
-		const twoTeams = game.getNumTeams() > 1;
-		const passes = twoTeams && (
-			game.substage == GameState.SUBSTAGE_MAIN ||
-			game.substage == GameState.SUBSTAGE_BUZZED);
-		const message =
-			ok ? `Correct — ${points} point${points == 1 ? '' : 's'}.`
-			: passes ? 'Not it — over to the other team.'
-			: 'Not it.';
-		this.play('answer', [given, ok, message]);
+		this.play('answer', [given]);
 	}
 
 	handleUrlChange(e) {
@@ -785,6 +766,16 @@ class GameUI extends Component {
 			const data = JSON.parse(e.data);
 			this.applyAction(data.action, data.args);
 		});
+		// The relay replays the moves already played, so a device that joins in
+		// the middle of a game arrives in step instead of at the beginning. The
+		// host is already playing it and must not apply them twice.
+		source.addEventListener('replay', (e) => {
+			if (this.state.live && this.state.live.host)
+				return;
+			const data = JSON.parse(e.data);
+			for (const move of (data.actions || []))
+				this.applyAction(move.action, move.args);
+		});
 		source.addEventListener('refused', (e) => {
 			let message = 'The table turned you away.';
 			try {
@@ -849,9 +840,13 @@ class GameUI extends Component {
 		if (!live || !live.host || !live.connected)
 			return;
 		const g = game || this.state.game;
+		// Two teams take it in turns, so the controls follow the turn. A one-team
+		// game has no turn to follow: the game master holds them if there is one,
+		// otherwise the team playing does. Pinning them to a bare 'gm' seat left a
+		// one-team table with controls nobody could hold.
 		const want = (g.getNumTeams() > 1) ?
 			(g.turn === 0 ? 'team0' : 'team1') :
-			(live.gmRole || 'gm');
+			(live.gmRole || 'team0');
 		if (want === live.controller)
 			return;
 		this.livePost('/live/control', { room: live.room, id: live.id, to: want })
@@ -869,46 +864,21 @@ class GameUI extends Component {
 	// Apply an action to the game in front of us — whether we just made it or
 	// heard it from the table.
 	applyAction(name, args) {
-		args = args || [];
-		const game = this.state.game;
-		let next = null;
-		switch (name) {
-			case 'choose': next = game.getChoose(args[0]); break;
-			case 'correct': next = game.getCorrect(); break;
-			case 'wrong': next = game.getWrong(); break;
-			case 'next': next = game.getNext(); break;
-			case 'prev': next = game.getPrev(); break;
-			case 'back': next = game.getBack(); break;
-			case 'turn': next = game.getTurn(); break;
-			case 'reveal': next = game.getReveal(); break;
-			case 'buzz': next = game.getBuzz(args[0]); break;
-			case 'wallClick': next = game.getWallClick(args[0]); break;
-			case 'startTimer': next = game.getStartTimer(); break;
-			case 'stopTimer': next = game.getStopTimer(); break;
-			case 'resetTimer': next = game.getResetTimer(); break;
-			case 'timer': next = game.getChangeTimer(String(args[0])); break;
-			case 'skipConnection': next = game.getWallConnectionSkip(); break;
-			case 'answer': {
-				const ok = args[1], message = args[2];
-				next = ok ? game.getCorrect() : game.getWrong();
-				this.setState({ game: next, answerText: '',
-					answerVerdict: { ok, message, for: questionIdentity(next) } });
-				this.publishControl(next);
-				return;
-			}
-			case 'connection': {
-				const ok = args[1], message = args[2];
-				next = game.getWallConnectionCheck(String(args[0]));
-				this.setState({ game: next, answerText: '',
-					answerVerdict: { ok, message, for: questionIdentity(next) } });
-				this.publishControl(next);
-				return;
-			}
-			default:
-				return;
+		// One move, one meaning: the switch lives in game/Actions.js, which the
+		// relay imports too. A judged move carries a verdict — the relay's, when
+		// there is a table, because it grades for itself.
+		const result = applyGameAction(this.state.game, name, args || []);
+		if (!result.known)
+			return;
+		const next = { game: result.game };
+		if (result.verdict) {
+			next.answerText = '';
+			next.answerVerdict = { ok: result.verdict.ok,
+				message: result.verdict.message,
+				for: questionIdentity(result.game) };
 		}
-		this.setState({ game: next });
-		this.publishControl(next);
+		this.setState(next);
+		this.publishControl(result.game);
 	}
 
 	// Every control does the same two things: work out the next state, and — at a
@@ -943,9 +913,20 @@ class GameUI extends Component {
 		const state = this.state;
 		const raw = state.pending ? state.pending.raw : SAMPLE_GAME;
 		const shared = this.sharedGame(raw);
+		// The relay plays the game it is given, so give it the same one this
+		// device will play: the launcher's stages, teams, skill and game-master
+		// choice folded in, not the bare file.
+		const available = new GameState(parseGame(shared))
+			.getEnabledStages().map((s) => s.name);
+		const stages = (state.stageChoices &&
+			state.stageChoices.length > 0 &&
+			state.stageChoices.length < available.length) ?
+			state.stageChoices : null;
+		const withMeta = applyLauncherSettings(shared, stages,
+			state.teamChoice, state.skillChoice, state.gmChoice);
 		this.setState({ liveError: null });
 		this.livePost('/live/create', {
-			game: shared, role: state.liveRole,
+			game: withMeta, role: state.liveRole,
 			code: (state.liveCode || '').trim().toUpperCase()
 		})
 			.then((body) => {
@@ -961,14 +942,6 @@ class GameUI extends Component {
 				};
 				this.setState({ live: live });
 				this.connectLive(live);
-				const available = new GameState(parseGame(shared))
-					.getEnabledStages().map((s) => s.name);
-				const stages = (state.stageChoices &&
-					state.stageChoices.length > 0 &&
-					state.stageChoices.length < available.length) ?
-					state.stageChoices : null;
-				const withMeta = applyLauncherSettings(shared, stages,
-					state.teamChoice, state.skillChoice, state.gmChoice);
 				const game = new GameState(parseGame(withMeta));
 				this.setState({
 					game: game,

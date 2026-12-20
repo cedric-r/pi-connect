@@ -720,6 +720,8 @@ class GameState {
 	getBuzz(teamId) {
 		if (!this.isLeftRightEnabled())
 			return this;
+		if (teamId !== 0 && teamId !== 1)
+			return this;
 		return update(this, {
 			turn: { $set: teamId },
 			substage: { $set: GameState.SUBSTAGE_BUZZED }
@@ -728,11 +730,28 @@ class GameState {
 	getChoose(index) {
 		// The chooser greys out the puzzles already played; this makes the
 		// greyed tile inert as well, so a round cannot be reopened by accident.
+		// A puzzle that is not there is inert too: a device asking for one is
+		// either out of step or trying it on, and either way the game must not
+		// walk into a position it cannot render.
 		if (this.chosen.includes(index))
+			return this;
+		if (!Number.isInteger(index) || index < 0 ||
+				index >= this.getPuzzleCount())
 			return this;
 		return this.getStartRound(index);
 	}
+
+	// How many puzzles the round being played actually has.
+	getPuzzleCount() {
+		const name = this.getStageName(this.stage);
+		return name ? (this.game[name] || []).length : 0;
+	}
 	getWallClick(index) {
+		// A wall is sixteen tiles. Anything else would be truncated into one of
+		// the four groups, so four clicks of the same wrong number would read as
+		// a group found.
+		if (!Number.isInteger(index) || index < 0 || index > 15)
+			return this;
 		if (this.wall.found.includes(Math.trunc(index / 4)))
 			return this;
 		if (this.wall.wrongGuessPenalty != null)

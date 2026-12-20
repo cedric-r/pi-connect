@@ -1,0 +1,2057 @@
+/******/ (() => { // webpackBootstrap
+/******/ 	"use strict";
+/******/ 	// The require scope
+/******/ 	var __webpack_require__ = {};
+/******/ 	
+/************************************************************************/
+/******/ 	/* webpack/runtime/compat get default export */
+/******/ 	// getDefaultExport function for compatibility with non-harmony modules
+/******/ 	__webpack_require__.n = (module) => {
+/******/ 		var getter = module && module.__esModule ?
+/******/ 			() => (module['default']) :
+/******/ 			() => (module);
+/******/ 		__webpack_require__.d(getter, { a: getter });
+/******/ 		return getter;
+/******/ 	};
+/******/ 	
+/******/ 	/* webpack/runtime/concatenation wrap */
+/******/ 	// wrap a concatenated module body as a lazy, memoized accessor; mod is
+/******/ 	// set before the body runs so re-entrant calls (require cycles) observe
+/******/ 	// the partial exports like Node.js
+/******/ 	__webpack_require__.cw = (body) => {
+/******/ 		var mod;
+/******/ 		return () => {
+/******/ 			if (body) {
+/******/ 				var fn = body;
+/******/ 				body = 0;
+/******/ 				mod = { exports: {} };
+/******/ 				fn.call(mod.exports, mod, mod.exports);
+/******/ 			}
+/******/ 			return mod.exports;
+/******/ 		};
+/******/ 	};
+/******/ 	
+/******/ 	/* webpack/runtime/define property getters */
+/******/ 	// define getter/value functions for harmony exports
+/******/ 	__webpack_require__.d = (exports, definition) => {
+/******/ 		for(var key in definition) {
+/******/ 			if(__webpack_require__.o(definition, key) && !__webpack_require__.o(exports, key)) {
+/******/ 				Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });
+/******/ 			}
+/******/ 		}
+/******/ 	};
+/******/ 	
+/******/ 	/* webpack/runtime/hasOwnProperty shorthand */
+/******/ 	__webpack_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop));
+/******/ 	
+/************************************************************************/
+
+// MODULE: ./node_modules/immutability-helper/index.js
+var immutability_helper_namespaceFn = /*#__PURE__*/__webpack_require__.cw((module, exports) => {
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+function stringifiable(obj) {
+    // Safely stringify Object.create(null)
+    /* istanbul ignore next */
+    return typeof obj === 'object' && !('toString' in obj) ?
+        Object.prototype.toString.call(obj).slice(8, -1) :
+        obj;
+}
+var isProduction = typeof process === 'object' && "production" === 'production';
+function invariant(condition, message) {
+    if (!condition) {
+        /* istanbul ignore next */
+        if (isProduction) {
+            throw new Error('Invariant failed');
+        }
+        throw new Error(message());
+    }
+}
+exports.invariant = invariant;
+var hasOwnProperty = Object.prototype.hasOwnProperty;
+var splice = Array.prototype.splice;
+var toString = Object.prototype.toString;
+function type(obj) {
+    return toString.call(obj).slice(8, -1);
+}
+var assign = Object.assign || /* istanbul ignore next */ (function (target, source) {
+    getAllKeys(source).forEach(function (key) {
+        if (hasOwnProperty.call(source, key)) {
+            target[key] = source[key];
+        }
+    });
+    return target;
+});
+var getAllKeys = typeof Object.getOwnPropertySymbols === 'function'
+    ? function (obj) { return Object.keys(obj).concat(Object.getOwnPropertySymbols(obj)); }
+    /* istanbul ignore next */
+    : function (obj) { return Object.keys(obj); };
+function copy(object) {
+    return Array.isArray(object)
+        ? assign(object.constructor(object.length), object)
+        : (type(object) === 'Map')
+            ? new Map(object)
+            : (type(object) === 'Set')
+                ? new Set(object)
+                : (object && typeof object === 'object')
+                    ? assign(Object.create(Object.getPrototypeOf(object)), object)
+                    /* istanbul ignore next */
+                    : object;
+}
+var Context = /** @class */ (function () {
+    function Context() {
+        this.commands = assign({}, defaultCommands);
+        this.update = this.update.bind(this);
+        // Deprecated: update.extend, update.isEquals and update.newContext
+        this.update.extend = this.extend = this.extend.bind(this);
+        this.update.isEquals = function (x, y) { return x === y; };
+        this.update.newContext = function () { return new Context().update; };
+    }
+    Object.defineProperty(Context.prototype, "isEquals", {
+        get: function () {
+            return this.update.isEquals;
+        },
+        set: function (value) {
+            this.update.isEquals = value;
+        },
+        enumerable: true,
+        configurable: true
+    });
+    Context.prototype.extend = function (directive, fn) {
+        this.commands[directive] = fn;
+    };
+    Context.prototype.update = function (object, $spec) {
+        var _this = this;
+        var spec = (typeof $spec === 'function') ? { $apply: $spec } : $spec;
+        if (!(Array.isArray(object) && Array.isArray(spec))) {
+            invariant(!Array.isArray(spec), function () { return "update(): You provided an invalid spec to update(). The spec may " +
+                "not contain an array except as the value of $set, $push, $unshift, " +
+                "$splice or any custom command allowing an array value."; });
+        }
+        invariant(typeof spec === 'object' && spec !== null, function () { return "update(): You provided an invalid spec to update(). The spec and " +
+            "every included key path must be plain objects containing one of the " +
+            ("following commands: " + Object.keys(_this.commands).join(', ') + "."); });
+        var nextObject = object;
+        getAllKeys(spec).forEach(function (key) {
+            if (hasOwnProperty.call(_this.commands, key)) {
+                var objectWasNextObject = object === nextObject;
+                nextObject = _this.commands[key](spec[key], nextObject, spec, object);
+                if (objectWasNextObject && _this.isEquals(nextObject, object)) {
+                    nextObject = object;
+                }
+            }
+            else {
+                var nextValueForKey = type(object) === 'Map'
+                    ? _this.update(object.get(key), spec[key])
+                    : _this.update(object[key], spec[key]);
+                var nextObjectValue = type(nextObject) === 'Map'
+                    ? nextObject.get(key)
+                    : nextObject[key];
+                if (!_this.isEquals(nextValueForKey, nextObjectValue)
+                    || typeof nextValueForKey === 'undefined'
+                        && !hasOwnProperty.call(object, key)) {
+                    if (nextObject === object) {
+                        nextObject = copy(object);
+                    }
+                    if (type(nextObject) === 'Map') {
+                        nextObject.set(key, nextValueForKey);
+                    }
+                    else {
+                        nextObject[key] = nextValueForKey;
+                    }
+                }
+            }
+        });
+        return nextObject;
+    };
+    return Context;
+}());
+exports.Context = Context;
+var defaultCommands = {
+    $push: function (value, nextObject, spec) {
+        invariantPushAndUnshift(nextObject, spec, '$push');
+        return value.length ? nextObject.concat(value) : nextObject;
+    },
+    $unshift: function (value, nextObject, spec) {
+        invariantPushAndUnshift(nextObject, spec, '$unshift');
+        return value.length ? value.concat(nextObject) : nextObject;
+    },
+    $splice: function (value, nextObject, spec, originalObject) {
+        invariantSplices(nextObject, spec);
+        value.forEach(function (args) {
+            invariantSplice(args);
+            if (nextObject === originalObject && args.length) {
+                nextObject = copy(originalObject);
+            }
+            splice.apply(nextObject, args);
+        });
+        return nextObject;
+    },
+    $set: function (value, _nextObject, spec) {
+        invariantSet(spec);
+        return value;
+    },
+    $toggle: function (targets, nextObject) {
+        invariantSpecArray(targets, '$toggle');
+        var nextObjectCopy = targets.length ? copy(nextObject) : nextObject;
+        targets.forEach(function (target) {
+            nextObjectCopy[target] = !nextObject[target];
+        });
+        return nextObjectCopy;
+    },
+    $unset: function (value, nextObject, _spec, originalObject) {
+        invariantSpecArray(value, '$unset');
+        value.forEach(function (key) {
+            if (Object.hasOwnProperty.call(nextObject, key)) {
+                if (nextObject === originalObject) {
+                    nextObject = copy(originalObject);
+                }
+                delete nextObject[key];
+            }
+        });
+        return nextObject;
+    },
+    $add: function (values, nextObject, _spec, originalObject) {
+        invariantMapOrSet(nextObject, '$add');
+        invariantSpecArray(values, '$add');
+        if (type(nextObject) === 'Map') {
+            values.forEach(function (_a) {
+                var key = _a[0], value = _a[1];
+                if (nextObject === originalObject && nextObject.get(key) !== value) {
+                    nextObject = copy(originalObject);
+                }
+                nextObject.set(key, value);
+            });
+        }
+        else {
+            values.forEach(function (value) {
+                if (nextObject === originalObject && !nextObject.has(value)) {
+                    nextObject = copy(originalObject);
+                }
+                nextObject.add(value);
+            });
+        }
+        return nextObject;
+    },
+    $remove: function (value, nextObject, _spec, originalObject) {
+        invariantMapOrSet(nextObject, '$remove');
+        invariantSpecArray(value, '$remove');
+        value.forEach(function (key) {
+            if (nextObject === originalObject && nextObject.has(key)) {
+                nextObject = copy(originalObject);
+            }
+            nextObject.delete(key);
+        });
+        return nextObject;
+    },
+    $merge: function (value, nextObject, _spec, originalObject) {
+        invariantMerge(nextObject, value);
+        getAllKeys(value).forEach(function (key) {
+            if (value[key] !== nextObject[key]) {
+                if (nextObject === originalObject) {
+                    nextObject = copy(originalObject);
+                }
+                nextObject[key] = value[key];
+            }
+        });
+        return nextObject;
+    },
+    $apply: function (value, original) {
+        invariantApply(value);
+        return value(original);
+    },
+};
+var defaultContext = new Context();
+exports.isEquals = defaultContext.update.isEquals;
+exports.extend = defaultContext.extend;
+exports["default"] = defaultContext.update;
+// @ts-ignore
+exports["default"]["default"] = module.exports = assign(exports.default, exports);
+// invariants
+function invariantPushAndUnshift(value, spec, command) {
+    invariant(Array.isArray(value), function () { return "update(): expected target of " + stringifiable(command) + " to be an array; got " + stringifiable(value) + "."; });
+    invariantSpecArray(spec[command], command);
+}
+function invariantSpecArray(spec, command) {
+    invariant(Array.isArray(spec), function () { return "update(): expected spec of " + stringifiable(command) + " to be an array; got " + stringifiable(spec) + ". " +
+        "Did you forget to wrap your parameter in an array?"; });
+}
+function invariantSplices(value, spec) {
+    invariant(Array.isArray(value), function () { return "Expected $splice target to be an array; got " + stringifiable(value); });
+    invariantSplice(spec.$splice);
+}
+function invariantSplice(value) {
+    invariant(Array.isArray(value), function () { return "update(): expected spec of $splice to be an array of arrays; got " + stringifiable(value) + ". " +
+        "Did you forget to wrap your parameters in an array?"; });
+}
+function invariantApply(fn) {
+    invariant(typeof fn === 'function', function () { return "update(): expected spec of $apply to be a function; got " + stringifiable(fn) + "."; });
+}
+function invariantSet(spec) {
+    invariant(Object.keys(spec).length === 1, function () { return "Cannot have more than one key in an object with $set"; });
+}
+function invariantMerge(target, specValue) {
+    invariant(specValue && typeof specValue === 'object', function () { return "update(): $merge expects a spec of type 'object'; got " + stringifiable(specValue); });
+    invariant(target && typeof target === 'object', function () { return "update(): $merge expects a target of type 'object'; got " + stringifiable(target); });
+}
+function invariantMapOrSet(target, command) {
+    var typeOfTarget = type(target);
+    invariant(typeOfTarget === 'Map' || typeOfTarget === 'Set', function () { return "update(): " + stringifiable(command) + " expects a target of type Set or Map; got " + stringifiable(typeOfTarget); });
+}
+
+});
+
+;// external "node:http"
+const external_node_http_namespaceObject = require("node:http");
+;// external "node:crypto"
+const external_node_crypto_namespaceObject = require("node:crypto");
+;// ./node_modules/immutability-helper/index.js
+immutability_helper_namespaceFn();
+
+function immutability_helper_default() { return immutability_helper_default.c || (immutability_helper_default.c = __webpack_require__.n(immutability_helper_namespaceFn())); }
+;// ./src/js/game/TimerUI.js
+
+
+class TimerUI {
+	constructor(maxTime) {
+		this.text = null;
+		this.start = null;
+		this.stop = null;
+		this.currTime = new Date().getTime();
+		this.maxTime = maxTime;
+
+		// this is necessary to convince Chrome to re-render progress bars
+		this.progressRenderCounter = 0;
+		this.progressVal = this.recalcProgressVal();
+	}
+	isStarted() {
+		return this.start != null;
+	}
+	isStopped() {
+		return this.stop != null;
+	}
+	isDirty() {
+		return this.text != null;
+	}
+	isValid() {
+		return !this.isDirty() || (this.parseText() != null);
+	}
+	isRunning() {
+		return this.isStarted() && !this.isStopped() && !this.isDirty();
+	}
+	parseText() {
+		return TimerUI.ParseText(this.text);
+	}
+	getTimeUsed() {
+		if (!this.isDirty()) {
+			if (!this.start)
+				return 0;
+			if (this.stop)
+				return this.stop - this.start;
+			return new Date().getTime() - this.start;
+		}
+		const val = this.parseText();
+		if (val == null)
+			return null;
+		return this.maxTime - val * 1000;
+	}
+	getTimeLeft() {
+		const timeUsed = this.getTimeUsed();
+		if (timeUsed == null)
+			return null;
+		return this.maxTime - this.getTimeUsed();
+	}
+	isExpired() {
+		return this.getTimeLeft() <= 0;
+	}
+	getText() {
+		if (this.isDirty())
+			return this.text;
+		let timeLeft = this.getTimeLeft();
+		if (timeLeft == null || timeLeft < 0)
+			timeLeft = 0;
+		const timeLeftSeconds = Math.trunc(timeLeft / 1000);
+		const timeLeftMinutes = Math.trunc(timeLeftSeconds / 60);
+		const timeLeftSecondsText = (timeLeftSeconds % 60).toString();
+		const timeLeftSecondsPadded = timeLeftSecondsText.padStart(2, '0');
+		return `${timeLeftMinutes}:${timeLeftSecondsPadded}`;
+	}
+	recalcProgressVal() {
+		return this.getTimeUsed() / this.maxTime * 100;
+	}
+	getResetProgressRenderCounter() {
+		return immutability_helper_default()()(this, {
+			progressRenderCounter: { $set: 0 },
+			progressVal: { $set: this.recalcProgressVal() }
+		});
+	}
+	getUpdateCurrTime() {
+		const currTimeUpdated = immutability_helper_default()()(this, {
+			currTime: { $set: new Date().getTime() },
+			progressRenderCounter: { $set: this.progressRenderCounter + 1 }
+		});
+		if (currTimeUpdated.progressRenderCounter == 2)
+			return currTimeUpdated.getResetProgressRenderCounter();
+		else
+			return currTimeUpdated;
+	}
+	getStart() {
+		const timeUsed = this.getTimeUsed();
+		if (timeUsed == null) {
+			console.error('Time used null.');
+			return this;
+		}
+		const newStart = new Date().getTime() - timeUsed;
+		return immutability_helper_default()()(this, {
+			text: { $set: null },
+			stop: { $set: null },
+			start: { $set: newStart }
+		}).getResetProgressRenderCounter();
+	}
+	getStop() {
+		return immutability_helper_default()()(this, {
+			stop: { $set: new Date().getTime() }
+		}).getResetProgressRenderCounter();
+	}
+	getChange(newVal) {
+		return immutability_helper_default()()(this, {
+			text: { $set: newVal }
+		}).getResetProgressRenderCounter();
+	}
+};
+TimerUI.ParseText = (val) => {
+	const match = /^([0-9])\:([0-9]+)$/g.exec(val);
+	if (match == null)
+		return null;
+	const minutes = parseInt(match[1]);
+	const seconds = parseInt(match[2]);
+	if (seconds >= 60)
+		return null;
+	const timeLeft = minutes * 60 + seconds;
+	return timeLeft;
+};
+
+/* harmony default export */ const game_TimerUI = (TimerUI);
+
+;// ./src/js/game/Mechanics.js
+class Mechanics {
+	static IndexToPoints(index) {
+		return (index == 0) ? 5 : (4-index);
+	}
+};
+
+/* harmony default export */ const game_Mechanics = (Mechanics);
+
+;// ./src/js/game/GameState.js
+
+
+
+
+const CONNECTIONS_TIMEOUT = 40 * 1000;
+const WALL_TIMEOUT = 2.5 * 60 * 1000;
+const WALL_WRONG_GUESS_TIMEOUT = 0.5 * 1000;
+const VOWELS_TIMEOUT = 90 * 1000;
+
+// Skill levels decide how forgiving a round is: how long its clock runs, how
+// many wrong guesses the wall allows, and whether those guesses count from the
+// first attempt or only once the wall is half solved. A game names one in
+// meta.skill and the launcher can override it, so the same wall can be played
+// at another level without editing the file.
+
+// The three levels, and what each one changes. 'livesFrom' is the number of
+// groups that must be found before a wrong guess starts costing a life: 2 keeps
+// the opening exploratory guesses free (the original behaviour), 0 is strict.
+const SKILL_LEVELS = {
+	easy: {
+		label: 'Easy',
+		time: 5 * 60 * 1000,
+		lives: 5,
+		livesFrom: 2,
+		revealCompletes: true,
+		blurb: 'Five minutes on the clock and five wrong guesses, which start ' +
+			'counting once you have found two groups. Reveal finishes the wall.'
+	},
+	standard: {
+		label: 'Standard',
+		time: WALL_TIMEOUT,
+		lives: 3,
+		livesFrom: 2,
+		revealCompletes: true,
+		blurb: 'Two and a half minutes and three wrong guesses, which start ' +
+			'counting once you have found two groups. Reveal finishes the wall.'
+	},
+	hard: {
+		label: 'Hard',
+		time: 90 * 1000,
+		lives: 2,
+		livesFrom: 0,
+		revealCompletes: false,
+		blurb: 'Ninety seconds and only two wrong guesses, counting from your ' +
+			'first attempt. Reveal will not finish the wall for you.'
+	}
+};
+const DEFAULT_SKILL = 'standard';
+
+// Canonical stage identifiers, in the order they are played.
+const STAGE_ORDER = ['connections', 'sequences', 'wall', 'vowels'];
+
+// Accept the singular and plural spellings for the round names.
+function normaliseStageName(name) {
+	if (typeof name != 'string')
+		return null;
+	switch (name.trim().toLowerCase()) {
+		case 'connection':
+		case 'connections':
+			return 'connections';
+		case 'sequence':
+		case 'sequences':
+			return 'sequences';
+		case 'wall':
+		case 'walls':
+			return 'wall';
+		case 'vowel':
+		case 'vowels':
+			return 'vowels';
+		default:
+			return null;
+	}
+}
+
+class GameState {
+	constructor(game) {
+		this.game = game,
+		this.teams = [{
+			name: (this.getNumTeams() == 1) ? 'Player' : 'Enter Team Name',
+			score: '0'
+		}, {
+			name: 'Enter Team Name',
+			score: '0'
+		}];
+		this.timer = new game_TimerUI(0);
+		this.turn = 0;
+		this.stage = this.getDefaultStage();
+		this.substage = GameState.SUBSTAGE_CHOOSE;
+		this.puzzleIndex = 0;
+		this.clueIndex = 0;
+		this.isRevealed = false;
+		this.wall = {
+			numStrikes: 0,
+			selected: [],
+			found: [],
+			wallPoints: 0,
+			wrongGuessPenalty: null,
+			// groups whose connection has already been asked for
+			askedConnections: []
+		};
+		// every score change, in order: { team, points, round, label }
+		this.scoreLog = [];
+		this.chosen = [];
+		// { round name: [puzzle indices played] } — 'chosen' only covers the
+		// round in front of them, which cannot say whether the game is over.
+		this.played = {};
+	}
+	// How many teams are playing: 1 for a solo attempt at the puzzles, 2 for the
+	// usual head-to-head. Set with meta.teams or meta.singleTeam.
+	getNumTeams() {
+		const meta = this.game.meta || {};
+		if (meta.singleTeam)
+			return 1;
+		if (meta.teams != undefined) {
+			const n = Number(meta.teams);
+			if (n === 1)
+				return 1;
+		}
+		return 2;
+	}
+	// ---- the wall's connections -------------------------------------------
+	// Once a group is resolved — found by the team, or filled in by Reveal —
+	// the wall asks for the connection behind it. Naming it is worth extra
+	// points, which meta.wallCategoryBonus can change (0 turns it off).
+	getWallConnectionBonus() {
+		const meta = this.game.meta || {};
+		if (meta.wallCategoryBonus == undefined)
+			return 2;
+		const bonus = Number(meta.wallCategoryBonus);
+		return isNaN(bonus) ? 2 : bonus;
+	}
+	// The resolved group whose connection has not been asked for yet, if any.
+	getPendingWallGroup() {
+		if (this.stage != GameState.STAGE_WALL ||
+				this.substage != GameState.SUBSTAGE_MAIN)
+			return null;
+		const asked = this.wall.askedConnections || [];
+		for (const group of this.wall.found) {
+			if (!asked.includes(group))
+				return group;
+		}
+		return null;
+	}
+	getWallConnectionAnswers() {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return [];
+		const wall = this.game.walls[this.puzzleIndex];
+		const resolved = wall ? wall.groups[group] : null;
+		if (!resolved)
+			return [];
+		return [resolved.solution].concat(resolved.accepts || []);
+	}
+	// Grade a named connection and, if it is acceptable, pay the bonus.
+	getWallConnectionCheck(text) {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return this;
+		const ok = GameState.IsAnswerAcceptable(text,
+			this.getWallConnectionAnswers());
+		const bonus = this.getWallConnectionBonus();
+		const paid = (ok && bonus > 0) ?
+			this.getIncScore(this.turn, bonus, 'connection named') : this;
+		return paid.getMarkWallConnection(group);
+	}
+	// Give up on this connection without answering it.
+	getWallConnectionSkip() {
+		const group = this.getPendingWallGroup();
+		if (group == null)
+			return this;
+		return this.getMarkWallConnection(group);
+	}
+	getMarkWallConnection(group) {
+		const asked = (this.wall.askedConnections || []).slice(0);
+		if (!asked.includes(group))
+			asked.push(group);
+		return immutability_helper_default()()(this, {
+			wall: { askedConnections: { $set: asked } }
+		});
+	}
+	// ---- who marks the answers --------------------------------------------
+	// A game either has a game master, who approves answers with the tick and
+	// cross, or it is automatic: those buttons are hidden and the typed answer
+	// is the only way to answer, so no team marks its own work. meta.gm picks;
+	// the default is a game master, which is how every game behaved before.
+	hasGameMaster() {
+		const meta = this.game.meta || {};
+		return (meta.gm == undefined) ? true : !!meta.gm;
+	}
+	// The skill level in force. meta.skill names one of SKILL_LEVELS; anything
+	// missing or unrecognised falls back to the default rather than failing.
+	getSkillName() {
+		const meta = this.game.meta || {};
+		const want = String(meta.skill == undefined ?
+			DEFAULT_SKILL : meta.skill).trim().toLowerCase();
+		return (want in SKILL_LEVELS) ? want : DEFAULT_SKILL;
+	}
+	getSkill() {
+		return Object.assign({ name: this.getSkillName() },
+			SKILL_LEVELS[this.getSkillName()]);
+	}
+	// ---- typed answers ----------------------------------------------------
+	// Connections, Sequences and Vowels can be answered by typing as well as by
+	// the host's ear. The box is live exactly when the tick and cross are, and
+	// on those rounds only: a wall is clicked, not spelled.
+	isAnswerBoxEnabled() {
+		if (this.stage == GameState.STAGE_WALL)
+			return this.getPendingWallGroup() != null;
+		if (!this.isCorrectWrongEnabled())
+			return false;
+		return this.isConnectionsTypeStage() ||
+			this.stage == GameState.STAGE_VOWELS;
+	}
+	// What the player is being asked for, plus any extra spellings the game is
+	// willing to take (a puzzle may carry an "accepts" list).
+	getCurrentAnswers() {
+		if (this.stage == GameState.STAGE_WALL)
+			return this.getWallConnectionAnswers();
+		if (this.isConnectionsTypeStage()) {
+			const list = (this.stage == GameState.STAGE_SEQUENCES) ?
+				this.game.sequences : this.game.connections;
+			const puzzle = list[this.puzzleIndex];
+			if (!puzzle)
+				return [];
+			return [puzzle.solution].concat(puzzle.accepts || []);
+		}
+		if (this.stage == GameState.STAGE_VOWELS) {
+			const category = this.game.vowels[this.puzzleIndex];
+			const item = category ? category.data[this.clueIndex] : null;
+			if (!item)
+				return [];
+			return [item.solution].concat(item.accepts || []);
+		}
+		return [];
+	}
+	// The solution of the puzzle in front of them, for the score log.
+	getCurrentSolutionText() {
+		const answers = this.getCurrentAnswers();
+		return answers.length > 0 ? answers[0] : '';
+	}
+	// ---- how far through the game they are --------------------------------
+	getRecordPlayed() {
+		const name = this.getStageName(this.stage);
+		if (!name)
+			return this;
+		const played = Object.assign({}, this.played);
+		const list = (played[name] || []).slice(0);
+		if (!list.includes(this.puzzleIndex))
+			list.push(this.puzzleIndex);
+		played[name] = list;
+		return immutability_helper_default()()(this, { played: { $set: played } });
+	}
+	getPlayedCount(stage) {
+		return ((this.played || {})[stage.name] || []).length;
+	}
+	// Every round this game plays, and every puzzle in each of them, has been
+	// played. A wall counts only once its four groups are in, not when it is
+	// merely opened.
+	isGameComplete() {
+		const stages = this.getEnabledStages();
+		if (stages.length == 0)
+			return false;
+		return stages.every((s) => this.getPlayedCount(s) >= s.count);
+	}
+	// Every round the game file contains, in play order.
+	getAllStages() {
+		return [
+			{ id: GameState.STAGE_CONNECTIONS, name: 'connections', count: this.game.connections.length },
+			{ id: GameState.STAGE_SEQUENCES, name: 'sequences', count: this.game.sequences.length },
+			{ id: GameState.STAGE_WALL, name: 'wall', count: this.game.walls.length },
+			{ id: GameState.STAGE_VOWELS, name: 'vowels', count: this.game.vowels.length },
+		];
+	}
+	// The rounds actually being played: those with content, narrowed further by
+	// meta.stages when it is given. This is what lets a game be just the wall.
+	getEnabledStages() {
+		const stages = this.getAllStages().filter((s) => s.count > 0);
+		const want = (this.game.meta || {}).stages;
+		if (Array.isArray(want) && want.length > 0) {
+			const names = want.map(normaliseStageName).filter((n) => n != null);
+			const filtered = stages.filter((s) => names.includes(s.name));
+			if (filtered.length > 0)
+				return filtered;
+		}
+		return stages;
+	}
+	getStageName(stage) {
+		const found = this.getAllStages().find((s) => s.id == stage);
+		return found ? found.name : null;
+	}
+	getDefaultStage() {
+		const stages = this.getEnabledStages();
+		return (stages.length > 0) ? stages[0].id : GameState.STAGE_CONNECTIONS;
+	}
+	getChangeTeamName(teamId, newVal) {
+		return immutability_helper_default()()(this, {
+			teams: { [teamId]: { name: { $set: newVal } } }
+		});
+	}
+	getChangeScore(teamId, newVal) {
+		return immutability_helper_default()()(this, {
+			teams: { [teamId]: { score: { $set: newVal } } }
+		});
+	}
+	getIncScore(teamId, inc, label) {
+		const score = (parseInt(this.teams[teamId].score) + inc).toString();
+		const entry = {
+			team: teamId,
+			points: inc,
+			round: this.getStageName(this.stage) || '',
+			label: label || ''
+		};
+		return immutability_helper_default()()(this.getChangeScore(teamId, score), {
+			scoreLog: { $push: [entry] }
+		});
+	}
+	// The points won so far, per team.
+	getTotals() {
+		return this.teams.map((t) => parseInt(t.score) || 0);
+	}
+	getTimeout() {
+		switch (this.stage) {
+			case GameState.STAGE_CONNECTIONS: {
+				return (this.game.meta.connectionsTimeLimit != undefined) ?
+					this.game.meta.connectionsTimeLimit : CONNECTIONS_TIMEOUT;
+			}
+			case GameState.STAGE_SEQUENCES: {
+				return (this.game.meta.sequencesTimeLimit != undefined) ?
+					this.game.meta.sequencesTimeLimit : CONNECTIONS_TIMEOUT;
+			}
+			case GameState.STAGE_WALL: {
+				// An explicit number wins, unless the skill level is the one
+				// doing the talking: the launcher drops wallsTimeLimit when the
+				// host picks a level, so that level's clock applies.
+				if (this.game.meta.wallsTimeLimit != undefined)
+					return this.game.meta.wallsTimeLimit;
+				return this.getSkill().time;
+			}
+			case GameState.STAGE_VOWELS: {
+				return (this.game.meta.vowelsTimeLimit != undefined) ?
+					this.game.meta.vowelsTimeLimit : VOWELS_TIMEOUT;
+			}
+			default: {
+				throw new Error(`unrecognized stage ${this.stage}`);
+			}
+		}
+	}
+	getResetTimer() {
+		const timeout = this.getTimeout();
+		return immutability_helper_default()()(this, {
+			timer: { $set: new game_TimerUI(timeout) }
+		});
+	}
+	getStartTimer() {
+		if (!this.timer.isValid())
+			return this;
+		return immutability_helper_default()()(this, {
+			timer: { $set: this.timer.getStart() }
+		});
+	}
+	getStopTimer() {
+		if (!this.timer.isRunning())
+			return this;
+		return immutability_helper_default()()(this, {
+			timer: { $set: this.timer.getStop() }
+		});
+	}
+	getChangeTimer(newVal) {
+		return immutability_helper_default()()(this, {
+			timer: { $set: this.timer.getChange(newVal) }
+		});
+	}
+	getChangeTurn() {
+		if (this.getNumTeams() < 2)
+			return this;
+		return immutability_helper_default()()(this, {
+			turn: { $set: (this.turn + 1) % 2 }
+		});
+	}
+	// The Turn button. A live puzzle hands the next go to the other team; a
+	// puzzle that has already been answered hands over at the chooser instead,
+	// so the team coming on sees the list with the played ones greyed out. The
+	// answer itself has already settled whose turn the next puzzle is.
+	getTurn() {
+		if (this.isRevealed &&
+				this.substage != GameState.SUBSTAGE_CHOOSE &&
+				this.stage != GameState.STAGE_WALL)
+			return this.getBack();
+		return this.getChangeTurn();
+	}
+	getResetMicro(timeout) {
+		return immutability_helper_default()()(this, {
+			timer: { $set: new game_TimerUI(timeout) },
+			clueIndex: { $set: 0 },
+			puzzleIndex: { $set: 0 },
+			isRevealed: { $set: false },
+			wall: {
+				strikes: { $set: 0 },
+				selected: { $set: [] },
+				found: { $set: [] },
+				wallPoints: { $set: 0 },
+				wrongGuessPenalty: { $set: null },
+				askedConnections: { $set: [] }
+			}
+		});
+	}
+	getResetMacro() {
+		return immutability_helper_default()()(this.getResetMicro(0), {
+			teams: {
+				[0]: { score: { $set: '0' } },
+				[1]: { score: { $set: '0' } },
+			},
+			turn: { $set: 0 },
+			stage: { $set: this.getDefaultStage() },
+			substage: { $set: GameState.SUBSTAGE_CHOOSE },
+			chosen: { $set: [] }
+		});
+	}
+	getNewGame(newVal) {
+		// A new game may disagree about which rounds are played and how many
+		// teams there are, so start it cleanly rather than carrying state over.
+		return new GameState(newVal);
+	}
+	isConnectionsTypeStage() {
+		return this.stage == GameState.STAGE_CONNECTIONS ||
+			this.stage == GameState.STAGE_SEQUENCES;
+	}
+	isNextEnabled() {
+		if (this.substage == GameState.SUBSTAGE_CHOOSE) {
+			const stages = this.getEnabledStages();
+			const pos = stages.findIndex((s) => s.id == this.stage);
+			return pos != -1 && pos < stages.length - 1;
+		}
+		if (this.stage == GameState.STAGE_VOWELS)
+			return (this.puzzleIndex < this.game.vowels.length - 1) ||
+				(this.clueIndex < 3);
+		if (this.stage == GameState.STAGE_SEQUENCES)
+			return this.clueIndex < 2;
+		return this.clueIndex < 3;
+	}
+	isPrevEnabled() {
+		if (this.substage == GameState.SUBSTAGE_CHOOSE) {
+			const stages = this.getEnabledStages();
+			const pos = stages.findIndex((s) => s.id == this.stage);
+			return pos > 0;
+		}
+		if (this.stage == GameState.STAGE_WALL &&
+				this.substage == GameState.STAGE_MAIN)
+			return false;
+		if (this.stage == GameState.STAGE_VOWELS)
+			return !(this.substage == GameState.SUBSTAGE_VOWELS_CATEGORY &&
+				this.puzzleIndex == 0);
+		return this.clueIndex != 0;
+	}
+	isBackEnabled() {
+		return this.substage != GameState.SUBSTAGE_CHOOSE;
+	}
+	isRevealEnabled() {
+		if (this.substage == GameState.SUBSTAGE_CHOOSE ||
+				this.substage == GameState.SUBSTAGE_CATEGORY)
+			return false;
+		// Hard walls have to be solved: Reveal is dead until the last group is in.
+		if (this.stage == GameState.STAGE_WALL &&
+				this.wall.found.length != 4 &&
+				!this.getSkill().revealCompletes)
+			return false;
+		return true;
+	}
+	isCorrectWrongEnabled() {
+		if (this.isRevealed)
+			return false;
+		if (this.isConnectionsTypeStage())
+			return this.substage == GameState.SUBSTAGE_MAIN ||
+				this.substage == GameState.SUBSTAGE_SECONDARY;
+		if (this.stage == GameState.STAGE_WALL)
+			return this.wall.found.length == 4;
+		if (this.stage == GameState.STAGE_VOWELS) {
+			if (this.getNumTeams() < 2 &&
+					this.substage == GameState.SUBSTAGE_MAIN)
+				return true;
+			return this.substage == GameState.SUBSTAGE_BUZZED ||
+				this.substage == GameState.SUBSTAGE_SECONDARY;
+		}
+		console.error(`unrecognized stage ${this.stage}`);
+		return false;
+	}
+	isLeftRightEnabled() {
+		// Only a head-to-head round needs "who buzzed first", so a solo game
+		// has no team picker.
+		return this.getNumTeams() > 1 &&
+			this.stage == GameState.STAGE_VOWELS &&
+			this.substage == GameState.SUBSTAGE_MAIN &&
+			!this.isRevealed;
+	}
+	getEnterStage(stage) {
+		if (stage == GameState.STAGE_VOWELS)
+			return immutability_helper_default()()(this, {
+				stage: { $set: stage }
+			}).getStartRound(0);
+		return immutability_helper_default()()(this.getResetMicro(0), {
+			stage: { $set: stage },
+			substage: { $set: GameState.SUBSTAGE_CHOOSE },
+			chosen: { $set: [] }
+		});
+	}
+	getStartRound(puzzleIndex) {
+		const substage = (this.stage == GameState.STAGE_VOWELS) ?
+			GameState.SUBSTAGE_CATEGORY : GameState.SUBSTAGE_MAIN;
+		const chosen = this.chosen.slice(0);
+		if (!this.chosen.includes(puzzleIndex))
+			chosen.push(puzzleIndex);
+		const timeout = this.getTimeout();
+		const started = immutability_helper_default()()(this.getResetMicro(timeout).getStartTimer(), {
+			substage: { $set: substage },
+			puzzleIndex: { $set: puzzleIndex },
+			chosen: { $set: chosen }
+		});
+		return (this.stage == GameState.STAGE_WALL) ? started :
+			started.getRecordPlayed();
+	}
+	static GetCompleteFound(prevFound) {
+		const found = prevFound.slice(0);
+		for (let i = 0; i < 4; i++) {
+			if (!found.includes(i))
+				found.push(i);
+		}
+		return found;
+	}
+	getNext() {
+		if (!this.isNextEnabled())
+			return this;
+		if (this.substage == GameState.SUBSTAGE_CHOOSE) {
+			const stages = this.getEnabledStages();
+			const pos = stages.findIndex((s) => s.id == this.stage);
+			if (pos == -1 || pos >= stages.length - 1)
+				return this;
+			const stage = stages[pos + 1].id;
+			return (stage == GameState.STAGE_WALL ?
+				this.getChangeTurn() : this).getEnterStage(stage);
+		}
+		if (this.stage == GameState.STAGE_VOWELS) {
+			if (this.substage == GameState.SUBSTAGE_CATEGORY)
+				return immutability_helper_default()()(this, {
+					substage: { $set: GameState.SUBSTAGE_MAIN }
+				});
+			if (this.clueIndex == 3)
+				return immutability_helper_default()()(this, {
+					substage: { $set: GameState.SUBSTAGE_CATEGORY },
+					isRevealed: { $set: false },
+					puzzleIndex: { $set: this.puzzleIndex + 1 },
+					clueIndex: { $set: 0 },
+				}).getRecordPlayed();
+			return immutability_helper_default()()(this, {
+				substage: { $set: GameState.SUBSTAGE_MAIN },
+				isRevealed: { $set: false },
+				clueIndex: { $set: this.clueIndex + 1 }
+			});
+		}
+		if (this.stage == GameState.STAGE_WALL &&
+				this.wall.found.length != 4)
+			return this.getReveal();
+		return immutability_helper_default()()(this, {
+			isRevealed: { $set: false },
+			clueIndex: { $set: this.clueIndex + 1 }
+		});
+	}
+	getPrev() {
+		if (!this.isPrevEnabled())
+			return this;
+		if (this.substage == GameState.SUBSTAGE_CHOOSE) {
+			const stages = this.getEnabledStages();
+			const pos = stages.findIndex((s) => s.id == this.stage);
+			if (pos <= 0)
+				return this;
+			return this.getEnterStage(stages[pos - 1].id);
+		}
+		if (this.stage == GameState.STAGE_VOWELS) {
+			if (this.substage == GameState.SUBSTAGE_CATEGORY) {
+				if (this.puzzleIndex == 0)
+					return this.getEnterStage(this.getPrevStageId());
+				return immutability_helper_default()()(this, {
+					substage: { $set: GameState.SUBSTAGE_MAIN },
+					puzzleIndex: { $set: this.puzzleIndex - 1 },
+					clueIndex: { $set: 3 }
+				});
+			}
+			if (this.clueIndex == 0)
+				return immutability_helper_default()()(this, {
+					substage: { $set: GameState.SUBSTAGE_CATEGORY },
+					isRevealed: { $set: false }
+				});
+			return immutability_helper_default()()(this, {
+				substage: { $set: GameState.SUBSTAGE_MAIN },
+				isRevealed: { $set: false },
+				clueIndex: { $set: this.clueIndex - 1 }
+			});
+		}
+		return immutability_helper_default()()(this, {
+			isRevealed: { $set: false },
+			clueIndex: { $set: this.clueIndex - 1 }
+		});
+	}
+	getPrevStageId() {
+		const stages = this.getEnabledStages();
+		const pos = stages.findIndex((s) => s.id == this.stage);
+		return (pos > 0) ? stages[pos - 1].id : this.stage;
+	}
+	getBack() {
+		if (!this.isBackEnabled())
+			return this;
+		if (this.stage == GameState.STAGE_VOWELS)
+			return this.getEnterStage(this.getPrevStageId());
+		// The turn moves when a question is finished, not when they walk back
+		// to the board, or a finished wall would move it twice.
+		return immutability_helper_default()()(this.getResetMicro(0), {
+			substage: { $set: GameState.SUBSTAGE_CHOOSE }
+		});
+	}
+	getReveal() {
+		if (!this.isRevealEnabled())
+			return this;
+		if (this.stage == GameState.STAGE_WALL &&
+				this.wall.found.length != 4)
+			return immutability_helper_default()()(this.getStopTimer().getRecordPlayed(), {
+				wall: {
+					found: {
+						$set: GameState.GetCompleteFound(this.wall.found)
+					},
+					selected: { $set: [] }
+				}
+			}).getChangeTurn();
+		return immutability_helper_default()()(this, {
+			isRevealed: { $set: !this.isRevealed }
+		});
+	}
+	getCorrect() {
+		if (!this.isCorrectWrongEnabled())
+			return this;
+		if (this.isConnectionsTypeStage()) {
+			// The turn moves once per question, when the question ends: the team
+			// that did not choose this one chooses the next. If the first team
+			// missed, that move already happened, so a passed puzzle answered by
+			// the other team must not move it a second time.
+			const flip = (this.substage == GameState.SUBSTAGE_MAIN);
+			return immutability_helper_default()()(
+				(flip ? this.getChangeTurn() : this)
+				.getStopTimer()
+				.getIncScore(this.turn,
+					game_Mechanics.IndexToPoints(this.clueIndex),
+					this.getCurrentSolutionText()), {
+				clueIndex: { $set: 3 },
+				isRevealed: { $set: true }
+			});
+		}
+		if (this.stage == GameState.STAGE_WALL) {
+			return immutability_helper_default()()(this.getIncScore(this.turn,
+					(this.wall.wallPoints == 7) ? 3 : 1, 'group found'), {
+				isRevealed: { $set: true },
+				wall: {
+					wallPoints: { $set: this.wall.wallPoints + 1 }
+				}
+			});
+		}
+		if (this.stage == GameState.STAGE_VOWELS)
+			return immutability_helper_default()()(this.getIncScore(this.turn, 1,
+					this.getCurrentSolutionText()), {
+				isRevealed: { $set: true }
+			});
+		console.error(`unrecognized stage ${this.stage}`);
+		return this;
+	}
+	getWrong() {
+		if (!this.isCorrectWrongEnabled())
+			return this;
+		if (this.isConnectionsTypeStage()) {
+			if (this.substage == GameState.SUBSTAGE_MAIN) {
+				if (this.getNumTeams() > 1)
+					return immutability_helper_default()()(this.getChangeTurn().getStopTimer(), {
+						substage: { $set: GameState.SUBSTAGE_SECONDARY },
+						clueIndex: { $set: 3 }
+					});
+				return immutability_helper_default()()(this.getStopTimer(), {
+					clueIndex: { $set: 3 },
+					isRevealed: { $set: true }
+				});
+			}
+			if (this.substage == GameState.SUBSTAGE_SECONDARY)
+				// Both teams missed. The question is over, and the turn already
+				// went to the other team when the first one missed.
+				return immutability_helper_default()()(this.getStopTimer(), {
+					clueIndex: { $set: 3 },
+					isRevealed: { $set: true }
+				});
+			console.error(`unrecognized substage ${this.substage}`);
+		}
+		if (this.stage == GameState.STAGE_WALL)
+			return immutability_helper_default()()(this, {
+				isRevealed: { $set: true }
+			});
+		if (this.stage == GameState.STAGE_VOWELS) {
+			if (this.substage == GameState.SUBSTAGE_MAIN &&
+					this.getNumTeams() < 2)
+				return immutability_helper_default()()(this, {
+					isRevealed: { $set: true }
+				});
+			if (this.substage == GameState.SUBSTAGE_BUZZED)
+				return immutability_helper_default()()(
+					this.getIncScore(this.turn, -1,
+						'buzzed and wrong').getChangeTurn(), {
+					substage: { $set: GameState.SUBSTAGE_SECONDARY }
+				});
+			if (this.substage == GameState.SUBSTAGE_SECONDARY)
+				return immutability_helper_default()()(this, {
+					isRevealed: { $set: true }
+				});
+			console.error(`unrecognized substage ${this.substage}`);
+		}
+		console.error(`unrecognized stage ${this.stage}`);
+	}
+	getBuzz(teamId) {
+		if (!this.isLeftRightEnabled())
+			return this;
+		if (teamId !== 0 && teamId !== 1)
+			return this;
+		return immutability_helper_default()()(this, {
+			turn: { $set: teamId },
+			substage: { $set: GameState.SUBSTAGE_BUZZED }
+		});
+	}
+	getChoose(index) {
+		// The chooser greys out the puzzles already played; this makes the
+		// greyed tile inert as well, so a round cannot be reopened by accident.
+		// A puzzle that is not there is inert too: a device asking for one is
+		// either out of step or trying it on, and either way the game must not
+		// walk into a position it cannot render.
+		if (this.chosen.includes(index))
+			return this;
+		if (!Number.isInteger(index) || index < 0 ||
+				index >= this.getPuzzleCount())
+			return this;
+		return this.getStartRound(index);
+	}
+
+	// How many puzzles the round being played actually has.
+	getPuzzleCount() {
+		const name = this.getStageName(this.stage);
+		return name ? (this.game[name] || []).length : 0;
+	}
+	getWallClick(index) {
+		// A wall is sixteen tiles. Anything else would be truncated into one of
+		// the four groups, so four clicks of the same wrong number would read as
+		// a group found.
+		if (!Number.isInteger(index) || index < 0 || index > 15)
+			return this;
+		if (this.wall.found.includes(Math.trunc(index / 4)))
+			return this;
+		if (this.wall.wrongGuessPenalty != null)
+			return this;
+		const skill = this.getSkill();
+		if (this.wall.strikes >= skill.lives)
+			return this;
+		// If timeout is zero, then there is no time limit.
+		// Allow players to make selections indefinitely.
+		if (this.getTimeout() != 0 && this.timer.isExpired())
+			return this;
+		const selected = this.wall.selected.slice(0);
+		const arrPos = selected.indexOf(index);
+		if (arrPos == -1)
+			selected.push(index);
+		else
+			selected.splice(arrPos, 1);
+		if (selected.length != 4)
+			return immutability_helper_default()()(this, {
+				wall: { selected: { $set: selected } }
+			});
+		const group = Math.trunc(selected[0] / 4);
+		const correct = selected.every((val) => (
+			Math.trunc(val / 4) == group));
+		if (correct) {
+			let found = this.wall.found.slice(0);
+			found.push(group);
+			if (found.length == 3)
+				found = GameState.GetCompleteFound(found);
+			const inc = found.length - this.wall.found.length;
+			const done = found.length == 4;
+			const scored = immutability_helper_default()()(
+				(done ? this.getStopTimer().getRecordPlayed() : this)
+				.getIncScore(this.turn, inc, 'group found'), {
+				wall: {
+					selected: { $set: [] },
+					found: { $set: found },
+					wallPoints: { $set: this.wall.wallPoints + inc }
+				}
+			});
+			// The wall is one question on the board, so finishing it hands the
+			// next pick to the other team just as answering a connection does.
+			// The points are scored first, on the team that played it.
+			return done ? scored.getChangeTurn() : scored;
+		}
+		const strikes = (this.wall.found.length >= skill.livesFrom) ?
+			(this.wall.strikes + 1) : this.wall.strikes;
+		return immutability_helper_default()()(
+			(strikes >= skill.lives) ? this.getStopTimer() : this, {
+			wall: {
+				strikes: { $set: strikes },
+				selected: { $set: selected },
+				wrongGuessPenalty: { $set: new Date().getTime() }
+			}
+		});
+	}
+	getUpdateCurrTime() {
+		return immutability_helper_default()()(this, {
+			timer: { $set: this.timer.getUpdateCurrTime() }
+		});
+	}
+	getUpdateTimer() {
+		if (!(this.timer.isRunning() && this.timer.isExpired()))
+			return this;
+		return immutability_helper_default()()(this.getStopTimer(), {
+			wall: {
+				selected: { $set: [] }
+			}
+		});
+	}
+	getUpdateWrongGuessPenalty() {
+		if (this.wall.wrongGuessPenalty == null)
+			return this;
+		const timeDiff = new Date().getTime() -
+			this.wall.wrongGuessPenalty;
+		if (timeDiff < WALL_WRONG_GUESS_TIMEOUT)
+			return this;
+		return immutability_helper_default()()(this, {
+			wall: {
+				selected: { $set: [] },
+				wrongGuessPenalty: { $set: null }
+			}
+		});
+	}
+};
+GameState.STAGE_CONNECTIONS = 0;
+GameState.STAGE_SEQUENCES = 1;
+GameState.STAGE_WALL = 2;
+GameState.STAGE_VOWELS = 3;
+GameState.SUBSTAGE_MAIN = 0;
+GameState.SUBSTAGE_SECONDARY = 1;
+GameState.SUBSTAGE_BUZZED = 2;
+GameState.SUBSTAGE_CATEGORY = 3;
+GameState.SUBSTAGE_CHOOSE = 4;
+GameState.STAGE_ORDER = STAGE_ORDER;
+
+// Grading a typed answer. Case, accents, punctuation and spacing are ignored,
+// as is a leading "the"/"a"/"an"; an answer that contains the whole answer (or
+// is contained by it) counts when the two are close in length; and a typo or
+// two is forgiven on longer answers. The host's tick and cross still override
+// all of this.
+GameState.NormaliseAnswer = (value) => String(value == null ? '' : value)
+	.toLowerCase()
+	.normalize('NFD')
+	.replace(/[\u0300-\u036f]/g, '')
+	.replace(/&/g, ' and ')
+	// An apostrophe joins letters, it does not split them: "it's" must not
+	// arrive as the stray word "s".
+	.replace(/['\u2019\u02bc]/g, '')
+	.replace(/[^a-z0-9]+/g, ' ')
+	.trim()
+	.replace(/\s+/g, ' ');
+GameState.EditDistance = (a, b) => {
+	let prev = [];
+	for (let j = 0; j <= b.length; j++)
+		prev.push(j);
+	for (let i = 1; i <= a.length; i++) {
+		const curr = [i];
+		for (let j = 1; j <= b.length; j++) {
+			curr.push(Math.min(
+				prev[j] + 1,
+				curr[j - 1] + 1,
+				prev[j - 1] + ((a[i - 1] == b[j - 1]) ? 0 : 1)));
+		}
+		prev = curr;
+	}
+	return prev[b.length];
+};
+// The words that carry no answer: articles, prepositions, pronouns and the
+// little verbs people pad an answer with. They are dropped before comparing, so
+// "the houses of hogwarts" and "hogwarts houses" are the same answer.
+const ANSWER_FILLER = ['a', 'an', 'the', 'of', 'and', 'or', 'in', 'on', 'at',
+	'to', 'for', 'from', 'with', 'by', 'is', 'are', 'was', 'were', 'be', 'been',
+	'being', 'it', 'its', 'that', 'this', 'these', 'those', 'as', 'into', 'than',
+	'then', 'so', 'they', 'their', 'them', 'he', 'she', 'his', 'her', 'you',
+	'your', 'we', 'our', 'i', 'me', 'my', 'not', 'all', 'any', 'each', 'every',
+	'some', 'there', 'here', 'who', 'which', 'what', 'when', 'where', 'why',
+	'how', 'called', 'known', 'kind', 'kinds', 'sort', 'sorts'];
+
+GameState.AnswerTokens = (value) => GameState.NormaliseAnswer(value)
+	.split(' ')
+	.filter((word) => word.length > 0 &&
+		ANSWER_FILLER.indexOf(word) == -1);
+// How alike two words are: the same word, the same word with a plural, or one
+// typo apart. Below WORD_MATCH they are simply different words.
+GameState.WordSimilarity = (a, b) => {
+	if (a === b)
+		return 1;
+	const stem = (word) => word.replace(/(ies|es|s)$/, '');
+	if (stem(a) === stem(b))
+		return 0.95;
+	const distance = GameState.EditDistance(a, b);
+	return Math.max(0, 1 - distance / Math.max(a.length, b.length));
+};
+GameState.WORD_MATCH = 0.8;
+// Grading a typed answer, in free English. Capitals, accents, punctuation and
+// spacing are ignored; word order is ignored; a plural or a single typo in a
+// word is forgiven; and an answer that covers the whole connection with a word
+// or two of its own on top still counts. What it will not do is take a word
+// that means something else — "outward" and "inward" are two characters apart
+// and one of them is wrong — so a puzzle that needs a different wording can
+// list it in "accepts".
+GameState.IsAnswerAcceptable = (given, solutions) => {
+	const list = Array.isArray(solutions) ? solutions : [solutions];
+	const saidNormal = GameState.NormaliseAnswer(given);
+	if (saidNormal == '')
+		return false;
+	const said = GameState.AnswerTokens(given);
+	for (const raw of list) {
+		const wantNormal = GameState.NormaliseAnswer(raw);
+		if (wantNormal == '')
+			continue;
+		if (saidNormal == wantNormal)
+			return true;
+		const want = GameState.AnswerTokens(raw);
+		if (want.length == 0 || said.length == 0)
+			continue;
+		const alike = (a, b) =>
+			GameState.WordSimilarity(a, b) >= GameState.WORD_MATCH;
+		const recall = want.filter((word) => said.some((w) => alike(word, w)))
+			.length / want.length;
+		const precision = said.filter((word) => want.some((w) => alike(word, w)))
+			.length / said.length;
+		// Everything they said belongs to the answer, and they had a good part
+		// of it. The definition is often wordier than the answer needs to be —
+		// "British prime ministers, by first name" for "prime ministers".
+		if (precision >= 0.8 && recall >= 0.4)
+			return true;
+		// They had all of it, with a word or two of their own on top.
+		if (recall >= 1 && precision >= 0.6)
+			return true;
+		const f1 = (precision + recall) ?
+			2 * precision * recall / (precision + recall) : 0;
+		if (f1 >= 0.85)
+			return true;
+	}
+	return false;
+};
+
+GameState.SKILL_LEVELS = SKILL_LEVELS;
+GameState.SKILL_ORDER = ['easy', 'standard', 'hard'];
+GameState.DEFAULT_SKILL = DEFAULT_SKILL;
+
+/* harmony default export */ const game_GameState = (GameState);
+
+;// ./src/js/Util.js
+class Util {
+	static Shuffle(arr) {
+		for (let i = arr.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			const temp = arr[i];
+			arr[i] = arr[j];
+			arr[j] = temp;
+		}
+	}
+	static GetRandomPermutation(len) {
+		const arr = [];
+		for (let i = 0; i < len; i++)
+			arr.push(i);
+		Util.Shuffle(arr);
+		return arr;
+	}
+};
+
+/* harmony default export */ const js_Util = (Util);
+
+;// ./src/js/game/GameData.js
+
+
+class TileData {
+	constructor(jsonData) {
+		// legacy
+		if (typeof jsonData == 'string') {
+			this.text = jsonData;
+			return;
+		}
+		if ('text' in jsonData)
+			this.text = jsonData.text;
+		if ('audio' in jsonData)
+			this.audio = jsonData.audio;
+		if ('image' in jsonData)
+			this.image = jsonData.image;
+		if ('html' in jsonData)
+			this.html = jsonData.html;
+	}
+};
+
+class ConnectionsData {
+	constructor(isSequence, jsonData) {
+		this.isSequence = isSequence;
+		this.solution = jsonData.solution;
+		// Extra spellings the host is happy to take from the answer box.
+		this.accepts = Array.isArray(jsonData.accepts) ? jsonData.accepts.slice(0) : [];
+		this.data = jsonData.data.map((innerJson) =>
+			new TileData(innerJson));
+	}
+};
+
+class WallData {
+	constructor(jsonData) {
+		this.groups = jsonData.groups;
+		for (const group of this.groups) {
+			group.data = group.data.map((innerJson) =>
+				new TileData(innerJson));
+		}
+		this.perm = ('perm' in jsonData) ?
+			jsonData.perm : js_Util.GetRandomPermutation(16);
+	}
+};
+
+class VowelsData {
+	constructor(jsonData) {
+		const makeClue = (word) => {
+			let transformed = '';
+			for (let i = 0; i < word.length; i++) {
+				if ('aeiouy'.includes(word[i].toLowerCase()))
+					continue;
+				if (!/^[a-zA-Z]$/g.test(word[i]))
+					continue;
+				if (i != 0 && Math.floor(Math.random() * 3) == 0)
+					transformed += ' ';
+				transformed += word[i];
+			}
+			return transformed.toUpperCase();
+		};
+		this.desc = jsonData.desc;
+		this.data = jsonData.data.map((data) => {
+			if (typeof data === 'string') {
+				// Legacy vowels data format
+				return {
+					clue: makeClue(data),
+					solution: data
+				};
+			}
+			if (!('clue' in data)) {
+				return {
+					clue: makeClue(data.solution),
+					solution: data.solution,
+					accepts: Array.isArray(data.accepts) ? data.accepts.slice(0) : []
+				};
+			}
+			return data;
+		});
+	}
+};
+
+class GameData {
+	constructor(jsonData) {
+		// Any round may be missing: a game can be just a wall, or just the
+		// vowels, so absent sections become empty lists rather than errors.
+		this.meta = jsonData.meta ? jsonData.meta : {};
+		this.connections = (jsonData.connections || []).map((innerJson) =>
+			new ConnectionsData(false, innerJson));
+		this.sequences = (jsonData.sequences || []).map((innerJson) =>
+			new ConnectionsData(true, innerJson));
+		this.walls = (jsonData.walls || []).map((innerJson) =>
+			new WallData(innerJson));
+		this.vowels = (jsonData.vowels || []).map((innerJson) =>
+			new VowelsData(innerJson));
+		if (!this.meta.disableShuffleConnections)
+			js_Util.Shuffle(this.connections);
+		if (!this.meta.disableShuffleSequences)
+			js_Util.Shuffle(this.sequences);
+		if (!this.meta.disableShuffleWalls)
+			js_Util.Shuffle(this.walls);
+	}
+}
+
+;// ./src/js/game/ParseGame.js
+
+
+// A game file becomes the object the state machine plays. It lives here rather
+// than beside the launcher because the relay needs it too.
+function parseGame(jsonData) {
+	return new GameData(jsonData);
+}
+
+;// ./src/js/game/Actions.js
+
+
+
+// One place where a move becomes the next position, so the browser and the relay
+// can never disagree about what a move means.
+//
+// Returns { game, verdict, known }. `known` is false for an action this build
+// does not implement. `verdict` is set only for the moves that are *judged*
+// rather than mechanical — a typed answer, or naming the connection behind a
+// wall group — and it is worked out from the position *before* the move, so the
+// caller can show what was scored.
+//
+// A caller may pass a verdict in (args[1], args[2]) to use that instead of
+// grading locally. The relay does exactly that after grading for itself, so
+// every device marks an answer the same way — and a device that sends a verdict
+// of its own cannot make anyone else believe it.
+function applyAction(game, name, args) {
+	args = args || [];
+	let next = null;
+	let verdict = null;
+	switch (name) {
+		case 'choose': next = game.getChoose(args[0]); break;
+		case 'correct': next = game.getCorrect(); break;
+		case 'wrong': next = game.getWrong(); break;
+		case 'next': next = game.getNext(); break;
+		case 'prev': next = game.getPrev(); break;
+		case 'back': next = game.getBack(); break;
+		case 'turn': next = game.getTurn(); break;
+		case 'reveal': next = game.getReveal(); break;
+		case 'buzz': next = game.getBuzz(args[0]); break;
+		case 'wallClick': next = game.getWallClick(args[0]); break;
+		case 'startTimer': next = game.getStartTimer(); break;
+		case 'stopTimer': next = game.getStopTimer(); break;
+		case 'resetTimer': next = game.getResetTimer(); break;
+		case 'timer': next = game.getChangeTimer(String(args[0])); break;
+		case 'skipConnection': next = game.getWallConnectionSkip(); break;
+		case 'answer': {
+			const given = String(args[0] == null ? '' : args[0]);
+			verdict = judgeAnswer(game, given,
+				typeof args[1] == 'boolean' ? args[1] : null);
+			next = verdict.ok ? game.getCorrect() : game.getWrong();
+			break;
+		}
+		case 'connection': {
+			const given = String(args[0] == null ? '' : args[0]);
+			verdict = judgeConnection(game, given,
+				typeof args[1] == 'boolean' ? args[1] : null);
+			next = game.getWallConnectionCheck(given);
+			break;
+		}
+		default:
+			return { game: game, verdict: null, known: false };
+	}
+	return { game: next, verdict: verdict, known: true };
+}
+
+// What a typed answer is worth, and what to say about it. The points are read
+// from the clue in front of the team, before marking — marking jumps the clue
+// index to the end of the puzzle.
+function judgeAnswer(game, given, forced) {
+	const ok = (forced == null) ?
+		game_GameState.IsAnswerAcceptable(given, game.getCurrentAnswers()) : forced;
+	const points = game.isConnectionsTypeStage() ?
+		game_Mechanics.IndexToPoints(game.clueIndex) : 1;
+	const twoTeams = game.getNumTeams() > 1;
+	const passes = twoTeams && (
+		game.substage == game_GameState.SUBSTAGE_MAIN ||
+		game.substage == game_GameState.SUBSTAGE_BUZZED);
+	const message = ok ?
+		`Correct — ${points} point${points == 1 ? '' : 's'}.`
+		: passes ? 'Not it — over to the other team.' : 'Not it.';
+	return { ok: ok, message: message, given: given };
+}
+
+// Naming the connection behind a wall group is a bonus, not the group itself.
+function judgeConnection(game, given, forced) {
+	const answers = game.getWallConnectionAnswers();
+	const ok = (forced == null) ?
+		game_GameState.IsAnswerAcceptable(given, answers) : forced;
+	const bonus = game.getWallConnectionBonus();
+	const message = ok ?
+		`Correct — ${bonus} bonus point${bonus == 1 ? '' : 's'}.`
+		: `Not it — it was: ${answers[0]}`;
+	return { ok: ok, message: message, given: given };
+}
+
+/* harmony default export */ const Actions = ((/* unused pure expression or super */ null && (applyAction)));
+
+;// ./live/relay.mjs
+// ---------------------------------------------------------------------------
+// relay.mjs — the live table, and the authority for a game in progress.
+//
+// It holds the game itself and applies every move before anyone else sees it,
+// using the very same game modules the browser plays with (GameState.js and
+// Actions.js), so there is nothing to keep in step and no rule written twice.
+// A move that changes nothing — answering out of turn, marking your own answer
+// correct, reopening a puzzle already played, awarding yourself points — is
+// refused here and never broadcast. Each device then plays the accepted moves
+// in order, so every screen shows the same game, including one that joins late.
+//
+// It is bundled into one file by webpack (see webpack.relay.js), so the server
+// needs a Node runtime and nothing else: no npm, no node_modules.
+//
+// Environment: LIVE_HOST (default 127.0.0.1), LIVE_PORT (default 8130).
+// ---------------------------------------------------------------------------
+
+
+
+
+
+
+
+const HOST = process.env.LIVE_HOST || '127.0.0.1';
+const PORT = parseInt(process.env.LIVE_PORT || '8130', 10);
+const ROLES = ['gm', 'team0', 'team1', 'watch'];
+// 0, 1, I and O are left out: they are the characters people mistype.
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ROOM_TTL = 600 * 1000;
+const PING_EVERY = 15000;
+const MAX_BODY = 2 * 1024 * 1024;
+const ROLE_NAMES = (/* unused pure expression or super */ null && ({ gm: 'the game master', team0: 'Team 1', team1: 'Team 2',
+	watch: 'a watcher' }));
+
+const ROOMS = new Map();
+
+function newCode() {
+	for (;;) {
+		let code = '';
+		for (let i = 0; i < 4; i++)
+			code += CODE_ALPHABET[external_node_crypto_namespaceObject.randomInt(CODE_ALPHABET.length)];
+		if (!ROOMS.has(code))
+			return code;
+	}
+}
+
+function log(...parts) {
+	console.log(parts.join(' '));
+}
+
+// ------------------------------------------------------------------- clients
+class Client {
+	constructor(id, role) {
+		this.id = id;
+		this.role = role;
+		this.events = [];
+		this.wake = null;
+	}
+
+	push(event, data) {
+		this.events.push([event, data]);
+		if (this.wake) {
+			const wake = this.wake;
+			this.wake = null;
+			wake();
+		}
+	}
+
+	// Wait for something to send, or for the ping interval to pass.
+	drain(timeout) {
+		if (this.events.length > 0)
+			return Promise.resolve(this.take());
+		return new Promise((resolve) => {
+			const timer = setTimeout(() => {
+				this.wake = null;
+				resolve([]);
+			}, timeout);
+			this.wake = () => {
+				clearTimeout(timer);
+				resolve(this.take());
+			};
+		});
+	}
+
+	take() {
+		const out = this.events;
+		this.events = [];
+		return out;
+	}
+}
+
+// --------------------------------------------------------------------- rooms
+class Room {
+	constructor(code, spec, creatorRole, creatorId) {
+		this.code = code;
+		this.spec = spec;
+		this.state = new game_GameState(parseGame(spec));
+		// Every accepted move, so a device joining later replays the game and
+		// arrives in step rather than at the beginning.
+		this.log = [];
+		this.clients = new Map();
+		this.creator = creatorId;
+		this.controller = creatorRole;
+		this.gmRole = creatorRole === 'gm' ? 'gm' : null;
+		this.seq = 0;
+		this.touched = Date.now();
+	}
+
+	roster() {
+		const roles = {};
+		for (const client of this.clients.values())
+			roles[client.role] = (roles[client.role] || 0) + 1;
+		return { controller: this.controller, gmRole: this.gmRole,
+			roles: roles, seq: this.seq };
+	}
+
+	broadcast(event, data, skip) {
+		for (const client of this.clients.values()) {
+			if (client.id !== skip)
+				client.push(event, data);
+		}
+	}
+
+	// The seat a device actually gets. Two devices asking for the same seat is
+	// the usual accident — both launchers offer the game master — and refusing
+	// the second leaves it playing a private game, so a taken seat is swapped.
+	freeRole(want) {
+		const taken = new Set();
+		for (const client of this.clients.values())
+			taken.add(client.role);
+		if (!taken.has(want))
+			return [want, null];
+		if (want === 'gm') {
+			for (const alt of ['team0', 'team1', 'watch'])
+				if (!taken.has(alt))
+					return [alt, want];
+		}
+		if (want === 'team0' || want === 'team1') {
+			const other = want === 'team0' ? 'team1' : 'team0';
+			if (!taken.has(other))
+				return [other, want];
+		}
+		return ['watch', want];
+	}
+
+	// Who may play: whoever holds the controls, and a game master.
+	mayAct(id) {
+		const client = this.clients.get(id);
+		if (!client)
+			return null;
+		if (client.role === this.controller)
+			return client;
+		if (this.gmRole && client.role === this.gmRole)
+			return client;
+		return null;
+	}
+
+	// Who may move the controls. The host does it — it watches the turn — so it
+	// must be able to give them back to itself, which mayAct deliberately does
+	// not allow or the host could play every turn.
+	mayGiveControl(id) {
+		const client = this.clients.get(id);
+		if (!client)
+			return null;
+		if (this.creator && id === this.creator)
+			return client;
+		if (client.role === this.controller)
+			return client;
+		if (this.gmRole && client.role === this.gmRole)
+			return client;
+		return null;
+	}
+
+	takeControl(role) {
+		this.controller = role;
+		this.touched = Date.now();
+	}
+
+	// Apply a move. This is the whole point of the relay: nothing is broadcast
+	// until it has been played here, and a move that changes nothing is refused.
+	act(client, name, args) {
+		const judged = (name === 'answer' || name === 'connection');
+		const given = judged ?
+			String((args || [])[0] == null ? '' : args[0]) : null;
+		// Let the clock catch up first, so an expired wall refuses a click.
+		this.state = this.state.getUpdateTimer();
+		const before = this.state;
+		const result = applyAction(before, name, judged ? [given] : args);
+		if (!result.known)
+			return { error: 'unknown action ' + name };
+		if (result.game === before)
+			return { error: 'that move is not allowed here' };
+		this.state = result.game;
+		this.seq += 1;
+		// The judged moves go out with the relay's own verdict, never the one a
+		// device sent.
+		const sent = judged ?
+			[given, result.verdict.ok, result.verdict.message] : (args || []);
+		this.log.push({ action: name, args: sent });
+		log(`table ${this.code}: ${client.role} played ${name}` +
+			(judged ? ` (${result.verdict.ok ? 'right' : 'wrong'})` : '') +
+			`, turn ${this.state.turn},` +
+			` scores ${JSON.stringify(this.state.getTotals())}`);
+		this.broadcast('action', { seq: this.seq, from: client.role,
+			action: name, args: sent }, client.id);
+		this.touched = Date.now();
+		return { seq: this.seq, verdict: result.verdict };
+	}
+}
+
+// ---------------------------------------------------------------------- http
+function sendJson(res, code, body) {
+	const text = JSON.stringify(body);
+	res.writeHead(code, { 'Content-Type': 'application/json',
+		'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(text) });
+	res.end(text);
+}
+
+function readJson(req) {
+	return new Promise((resolve) => {
+		let size = 0;
+		const parts = [];
+		req.on('data', (chunk) => {
+			size += chunk.length;
+			if (size > MAX_BODY) {
+				req.destroy();
+				resolve(null);
+				return;
+			}
+			parts.push(chunk);
+		});
+		req.on('end', () => {
+			try {
+				resolve(JSON.parse(Buffer.concat(parts).toString('utf8')));
+			} catch (err) {
+				resolve(null);
+			}
+		});
+		req.on('error', () => resolve(null));
+	});
+}
+
+function roomFor(code, res) {
+	const room = ROOMS.get(String(code || '').toUpperCase());
+	if (!room) {
+		sendJson(res, 404, { error: 'no such table' });
+		return null;
+	}
+	return room;
+}
+
+async function create(req, res) {
+	const body = await readJson(req);
+	if (!body || typeof body.game !== 'object' || body.game === null)
+		return sendJson(res, 400, { error: 'no game to play' });
+	let role = body.role;
+	if (!ROLES.includes(role))
+		role = 'gm';
+	const wanted = String(body.code || '').trim().toUpperCase();
+	let code = wanted;
+	if (code) {
+		if (!/^[A-Z0-9]{3,6}$/.test(code))
+			return sendJson(res, 400,
+				{ error: 'a code is three to six letters or digits' });
+		if (ROOMS.has(code))
+			return sendJson(res, 409,
+				{ error: `the code ${code} is already in use` });
+	} else {
+		code = newCode();
+	}
+	const id = external_node_crypto_namespaceObject.randomBytes(8).toString('hex');
+	const room = new Room(code, body.game, role, id);
+	ROOMS.set(code, room);
+	log(`table ${code}: opened by ${id} as ${role}`);
+	sendJson(res, 200, { room: code, id: id, role: role,
+		controller: room.controller, gmRole: room.gmRole });
+}
+
+async function action(req, res) {
+	const body = await readJson(req);
+	if (!body)
+		return sendJson(res, 400, { error: 'no body' });
+	const room = roomFor(body.room, res);
+	if (!room)
+		return;
+	const who = room.mayAct(body.id);
+	if (!who) {
+		log(`table ${room.code}: ${body.id} is not allowed to play`);
+		return sendJson(res, 403, { error: 'not yours to play' });
+	}
+	const result = room.act(who, String(body.action || ''), body.args || []);
+	if (result.error) {
+		log(`table ${room.code}: refused ${body.action} from ${who.role}` +
+			` — ${result.error}`);
+		return sendJson(res, 409, { error: result.error });
+	}
+	sendJson(res, 200, { seq: result.seq });
+}
+
+async function control(req, res) {
+	const body = await readJson(req);
+	if (!body)
+		return sendJson(res, 400, { error: 'no body' });
+	const room = roomFor(body.room, res);
+	if (!room)
+		return;
+	if (!room.mayGiveControl(body.id)) {
+		log(`table ${room.code}: ${body.id} may not move the controls` +
+			` (controller is ${room.controller})`);
+		return sendJson(res, 403, { error: 'not yours to give' });
+	}
+	if (!ROLES.includes(body.to))
+		return sendJson(res, 400, { error: 'unknown role' });
+	room.takeControl(body.to);
+	room.broadcast('roster', room.roster());
+	log(`table ${room.code}: controls -> ${body.to}`);
+	sendJson(res, 200, { controller: body.to });
+}
+
+async function lookup(req, res) {
+	const body = await readJson(req);
+	if (!body)
+		return sendJson(res, 400, { error: 'no body' });
+	const room = roomFor(body.room, res);
+	if (!room)
+		return;
+	sendJson(res, 200, Object.assign({ ok: true, code: room.code },
+		room.roster()));
+}
+
+function events(req, res, query) {
+	const room = roomFor(query.get('room'), res);
+	if (!room)
+		return;
+	let role = query.get('role') || 'watch';
+	if (!ROLES.includes(role))
+		role = 'watch';
+	let id = query.get('id') || '';
+	let moved = null;
+	const known = id && room.clients.has(id);
+	if (!known) {
+		[id, moved] = [id || external_node_crypto_namespaceObject.randomBytes(8).toString('hex'), null];
+		const [seat, from] = room.freeRole(role);
+		role = seat;
+		moved = from;
+	}
+	const client = new Client(id, role);
+	room.clients.set(id, client);
+	room.touched = Date.now();
+
+	res.writeHead(200, { 'Content-Type': 'text/event-stream',
+		'Cache-Control': 'no-store', 'Connection': 'keep-alive',
+		'X-Accel-Buffering': 'no' });
+
+	client.push('hello', { id: id, role: role, code: room.code,
+		controller: room.controller, gmRole: room.gmRole, movedFrom: moved });
+	client.push('game', room.spec);
+	client.push('replay', { actions: room.log });
+	client.push('roster', room.roster());
+	log(`table ${room.code}: ${id} is ${role}` +
+		(moved ? ` (asked for ${moved})` : '') +
+		`, roles now ${JSON.stringify(room.roster().roles)}`);
+	room.broadcast('roster', room.roster(), id);
+
+	let closed = false;
+	const close = () => {
+		if (closed)
+			return;
+		closed = true;
+		room.clients.delete(id);
+		room.broadcast('roster', room.roster());
+		log(`table ${room.code}: ${id} left, roles now ` +
+			JSON.stringify(room.roster().roles));
+	};
+	req.on('close', close);
+	res.on('close', close);
+
+	(async () => {
+		for (;;) {
+			const pending = await client.drain(PING_EVERY);
+			if (closed)
+				return;
+			if (pending.length === 0) {
+				res.write(': ping\n\n');
+				continue;
+			}
+			for (const [event, data] of pending) {
+				if (closed)
+					return;
+				res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+			}
+		}
+	})().catch(() => close());
+}
+
+const server = external_node_http_namespaceObject.createServer((req, res) => {
+	const url = new URL(req.url, 'http://localhost');
+	const path = url.pathname;
+	if (req.method === 'GET' && path === '/live/health')
+		return sendJson(res, 200, { ok: true, rooms: ROOMS.size });
+	if (req.method === 'GET' && path === '/live/events')
+		return events(req, res, url.searchParams);
+	if (req.method === 'POST') {
+		if (path === '/live/create')
+			return create(req, res).catch(() => sendJson(res, 500, {}));
+		if (path === '/live/action')
+			return action(req, res).catch(() => sendJson(res, 500, {}));
+		if (path === '/live/control')
+			return control(req, res).catch(() => sendJson(res, 500, {}));
+		if (path === '/live/lookup')
+			return lookup(req, res).catch(() => sendJson(res, 500, {}));
+	}
+	sendJson(res, 404, { error: 'not found' });
+});
+
+setInterval(() => {
+	const now = Date.now();
+	for (const [code, room] of ROOMS) {
+		if (room.clients.size === 0 && now - room.touched > ROOM_TTL) {
+			ROOMS.delete(code);
+			log(`table ${code}: forgotten (idle)`);
+		}
+	}
+}, 60000).unref();
+
+server.listen(PORT, HOST, () => {
+	log(`connect-live on ${HOST}:${PORT}`);
+});
+
+/******/ })()
+;
