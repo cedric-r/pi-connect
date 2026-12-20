@@ -165,6 +165,7 @@ class GameUI extends Component {
 		this.handleAnswerCheck = this.handleAnswerCheck.bind(this);
 		this.handleAnswerSkip = this.handleAnswerSkip.bind(this);
 		this.advanceToNextGame = this.advanceToNextGame.bind(this);
+		this.handleNextGame = this.handleNextGame.bind(this);
 		this.handleLiveCode = this.handleLiveCode.bind(this);
 		this.handleLiveJoinCode = this.handleLiveJoinCode.bind(this);
 		this.handleLiveRole = this.handleLiveRole.bind(this);
@@ -669,6 +670,12 @@ class GameUI extends Component {
 				new Error(`HTTP ${resp.status}`))))
 			.then((raw) => {
 				const withMeta = applyLauncherSettings(raw, null, teams, skill);
+				// The points travel with the next game, so the table keeps one
+				// running total over everything played. They go in the spec
+				// because the table plays the spec: every device counts the
+				// same, including one that joins later.
+				withMeta.meta.carried =
+					this.state.game.getRunningTotals();
 				const live = this.state.live;
 				if (live) {
 					// The table owns the game, so the table moves on to the next
@@ -696,6 +703,58 @@ class GameUI extends Component {
 			});
 	}
 
+	// The scores at the end of a game: what each team took in this one and
+	// the running total over everything played since the table was opened.
+	// The rounds that end at their chooser hand over by themselves, so this
+	// is for the round that ends on its own board — the vowels round, whose
+	// clock is what ends the game.
+	renderFinalScores() {
+		const game = this.state.game;
+		const totals = game.getTotals();
+		const carried = game.getCarriedTotals();
+		const running = game.getRunningTotals();
+		const numTeams = game.getNumTeams();
+		const anyCarried = carried[0] != 0 || carried[1] != 0;
+		const live = this.state.live;
+		const cards = [];
+		for (let i = 0; i < numTeams; i++) {
+			cards.push(
+				<div className="col text-center" key={i}>
+					<h5 className="mb-1">{game.teams[i].name}</h5>
+					<div style={{ fontSize: 'clamp(34px, 9vw, 60px)' }}>
+						{running[i]}
+					</div>
+					<p className="text-muted mb-0">
+						{anyCarried ? (totals[i] + ' this game, ' +
+							carried[i] + ' before it') : 'this game'}
+					</p>
+				</div>
+			);
+		}
+		const more = (this.state.games || []).length > 1;
+		const nextGame = (more && (!live || live.host)) ? (
+			<button type="button" className="btn btn-primary"
+				onClick={this.handleNextGame}>
+				Next game
+			</button>
+		) : null;
+		return (
+			<div className="row flex-fill align-items-center">
+				<div className="col">
+					<h3 className="text-muted text-center mb-4">
+						That&rsquo;s the game
+					</h3>
+					<div className="row">{cards}</div>
+					<div className="text-center mt-4">{nextGame}</div>
+				</div>
+			</div>
+		);
+	}
+	handleNextGame(e) {
+		if (e && e.target && e.target.blur)
+			e.target.blur();
+		this.advanceToNextGame();
+	}
 	// The next game in the list, on this device. At a table the host is the one
 	// that asked for it, so it is also the one that starts playing it.
 	startNextGame(withMeta, next) {
@@ -1093,6 +1152,8 @@ class GameUI extends Component {
 		const game = this.state.game;
 		const log = game.scoreLog || [];
 		const totals = game.getTotals();
+		const carried = game.getCarriedTotals();
+		const running = game.getRunningTotals();
 		const numTeams = game.getNumTeams();
 		const columns = [];
 		for (let i = 0; i < numTeams; i++) {
@@ -1102,6 +1163,12 @@ class GameUI extends Component {
 					<h5 className="mb-1">
 						{game.teams[i].name}
 						<span className="badge badge-info ml-2">{totals[i]}</span>
+						{ (carried[0] != 0 || carried[1] != 0) ? (
+							<span className="badge badge-secondary ml-2"
+								title="This game plus every game played before it">
+								{running[i]} all games
+							</span>
+						) : null }
 					</h5>
 					{ (entries.length == 0) ? (
 						<p className="text-muted">Nothing yet.</p>
@@ -1526,7 +1593,11 @@ class GameUI extends Component {
 			: stage == GameState.STAGE_SEQUENCES ? game.game.sequences.length
 			: game.game.walls.length
 		);
-		const panel =
+		// A game that ends at its chooser hands over by itself; a game that
+		// ends on the vowels board stops there, and the scores are the board.
+		const showFinalScores = game.isGameComplete() &&
+			substage != GameState.SUBSTAGE_CHOOSE;
+		const panel = showFinalScores ? this.renderFinalScores() :
 			(substage == GameState.SUBSTAGE_CHOOSE) ?
 				<ChoosePanel numChoices={numPanelChoices} chosen={game.chosen} header={chooseHeader} onClick={this.handleChooseClick} />
 			: (stage == GameState.STAGE_WALL) ?
