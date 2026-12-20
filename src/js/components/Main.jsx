@@ -856,6 +856,9 @@ class GameUI extends Component {
 			return;
 		this.livePost('/live/control', { room: live.room, id: live.id, to: want })
 			.then((body) => {
+				if (body && body.error)
+					this.setState({ liveError: 'The controls did not move: ' +
+						body.error });
 				if (body && body.controller)
 					this.setState((state) => (state.live ?
 						update(state, { live: { $merge: {

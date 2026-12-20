@@ -1,86 +1,75 @@
-// Does a round hand the next pick to the other player, exactly once?
+// Does the turn keep alternating through the sequences round, and through a
+// question the first team missed?
 import GameState from './GameState.mjs';
 
-const wall = (n) => ({
-	perm: [...Array(16).keys()],
-	groups: [0, 1, 2, 3].map((g) => ({
-		solution: `group ${g} of wall ${n}`,
-		data: [0, 1, 2, 3].map((c) => `w${n} g${g} t${c}`)
-	}))
-});
 const clue = (s) => ({ solution: s, data: ['a', 'b', 'c', 'd'].map((t) => ({ text: t })) });
 
 const game = {
-	meta: { teams: 2, gm: false, stages: ['connections', 'wall'] },
-	connections: [clue('first'), clue('second')],
-	sequences: [],
-	walls: [wall(1)],
+	meta: { teams: 2, gm: false, stages: ['connections', 'sequences'] },
+	connections: [clue('c1'), clue('c2')],
+	sequences: [clue('s1'), clue('s2')],
+	walls: [],
 	vowels: []
 };
-
-const say = (label, s) => console.log(
-	`  ${label.padEnd(34)} turn=${s.turn} substage=${s.substage} stage=${s.stage}` +
-	` scores=${JSON.stringify(s.getTotals())}`);
 
 let fails = 0;
 const want = (label, got, expect) => {
 	const ok = got === expect;
 	if (!ok)
 		fails++;
-	console.log(`${ok ? 'ok  ' : 'FAIL'} ${label.padEnd(46)} ${got} (want ${expect})`);
+	console.log(`${ok ? 'ok  ' : 'FAIL'} ${label.padEnd(52)} ${got} (want ${expect})`);
 };
+const say = (label, s) => console.log(
+	`     ${label.padEnd(52)} turn=${s.turn} stage=${s.stage} substage=${s.substage}`);
 
-console.log('A two-team game, the board first:');
 let s = new GameState(game);
-say('at the board', s);
-want('starts on team 1', s.turn, 0);
+console.log('connections, one each:');
+s = s.getChoose(0).getCorrect().getBack();
+say('team 1 answers a connection', s);
+want('turn is team 2', s.turn, 1);
+s = s.getChoose(1).getCorrect().getBack();
+say('team 2 answers a connection', s);
+want('turn is team 1 again', s.turn, 0);
 
+console.log('\nthe sequences round:');
+s = s.getEnterStage(GameState.STAGE_SEQUENCES);
+say('at the sequences board', s);
 s = s.getChoose(0);
-say('team 1 picks a connection', s);
-
+say('team 1 picks a sequence', s);
 s = s.getCorrect();
-say('team 1 answers it right', s);
-want('the turn moved to team 2', s.turn, 1);
-want('the points went to team 1', s.getTotals()[0], 5);
-
+say('team 1 answers it', s);
+want('turn is team 2', s.turn, 1);
 s = s.getBack();
-say('back to the board', s);
-want('the board did not move it again', s.turn, 1);
-
+say('back at the board', s);
+want('board did not move it again', s.turn, 1);
 s = s.getChoose(1);
-s = s.getWrong();
-s = s.getWrong();
-say('team 2 misses twice', s);
-want('two misses hand it back', s.turn, 0);
+say('team 2 picks a sequence', s);
+s = s.getCorrect();
+say('team 2 answers it', s);
+want('turn is team 1 again', s.turn, 0);
 
-s = s.getBack();
-s = s.getEnterStage(GameState.STAGE_WALL);
-s = s.getChoose(0);
-say('team 1 opens the wall', s);
-want('the wall starts on team 1', s.turn, 0);
+console.log('\na question team 1 misses, team 2 answers:');
+let t = new GameState(game).getEnterStage(GameState.STAGE_SEQUENCES);
+t = t.getChoose(0);
+t = t.getWrong();
+say('team 1 misses it', t);
+want('the pass went to team 2', t.turn, 1);
+want('and it is the second go', t.substage, GameState.SUBSTAGE_SECONDARY);
+t = t.getCorrect();
+say('team 2 answers the pass', t);
+want('team 2 chooses next', t.turn, 1);
+t = t.getBack().getChoose(1).getCorrect();
+say('team 2 answers its own question', t);
+want('turn is back to team 1', t.turn, 0);
 
-for (let g = 0; g < 4; g++)
-	for (let c = 0; c < 4; c++)
-		s = s.getWallClick(g * 4 + c);
-say('team 1 finishes the wall', s);
-want('all four groups are in', s.wall.found.length, 4);
-want('finishing the wall handed over', s.turn, 1);
-want('the wall points went to team 1', s.getTotals()[0] > 5, true);
-
-s = s.getBack();
-say('back to the board', s);
-want('the board did not move it again', s.turn, 1);
-
-// A wall finished by Reveal hands over too.
-let r = new GameState(game).getEnterStage(GameState.STAGE_WALL).getChoose(0);
-r = r.getReveal();
-want('Reveal finishing the wall handed over', r.turn, 1);
-want('Reveal filled the wall in', r.wall.found.length, 4);
-
-// One team never changes turn.
-let one = new GameState({ ...game, meta: { teams: 1, gm: false, stages: ['connections'] } });
-one = one.getChoose(0).getCorrect().getBack();
-want('a one-team game stays put', one.turn, 0);
+console.log('\nboth teams miss:');
+let u = new GameState(game).getEnterStage(GameState.STAGE_SEQUENCES);
+u = u.getChoose(0).getWrong().getWrong();
+say('team 1 then team 2 miss', u);
+want('team 2 chooses next', u.turn, 1);
+u = u.getBack().getChoose(1).getCorrect();
+say('team 2 answers its own question', u);
+want('turn is back to team 1', u.turn, 0);
 
 console.log(fails === 0 ? '\nall good' : `\n${fails} FAILED`);
 process.exit(fails === 0 ? 0 : 1);

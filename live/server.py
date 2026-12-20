@@ -61,10 +61,11 @@ class Client:
 
 
 class Room:
-    def __init__(self, code, game, creator_role):
+    def __init__(self, code, game, creator_role, creator_id=None):
         self.code = code
         self.game = game
         self.clients = {}
+        self.creator = creator_id
         self.controller = creator_role
         self.gm_role = creator_role if creator_role == "gm" else None
         self.seq = 0
@@ -123,6 +124,27 @@ class Room:
                 "roles": counts,
                 "seq": self.seq,
             }
+
+    def may_give_control(self, cid):
+        """Who may move the controls.
+
+        The host does it — it is the host that watches the turn and publishes
+        the hand-over — so it has to be able to give the controls *back* to
+        itself. `may_act` deliberately does not allow that, or the host could
+        play every turn; without this, the host hands the controls over once and
+        can never take them back.
+        """
+        with self.lock:
+            client = self.clients.get(cid)
+            if client is None:
+                return None
+            if self.creator and cid == self.creator:
+                return client
+            if client.role == self.controller:
+                return client
+            if self.gm_role and client.role == self.gm_role:
+                return client
+            return None
 
     def may_act(self, cid):
         """Whoever holds the controls may play; a game master always may."""
@@ -284,11 +306,12 @@ class Handler(BaseHTTPRequestHandler):
                 code = wanted
             else:
                 code = new_code()
-            room = Room(code, game, role)
+            host_id = secrets.token_hex(8)
+            room = Room(code, game, role, host_id)
             ROOMS[code] = room
         self.send_json(200, {
             "room": code,
-            "id": secrets.token_hex(8),
+            "id": host_id,
             "role": role,
             "controller": room.controller,
             "gmRole": room.gm_role,
@@ -328,7 +351,9 @@ class Handler(BaseHTTPRequestHandler):
         room = self.room_or_error(body.get("room"))
         if room is None:
             return
-        if room.may_act(body.get("id")) is None:
+        if room.may_give_control(body.get("id")) is None:
+            print("table %s: %s may not move the controls (controller is %s)"
+                  % (room.code, body.get("id"), room.controller), flush=True)
             return self.send_json(403, {"error": "not yours to give"})
         role = body.get("to")
         if role not in ROLES:
